@@ -8,6 +8,9 @@ pnpm test:e2e      # builds the package and talks to its console
 ```
 
 The first browser test run needs Playwright's Chromium: `npx playwright install chromium`.
+The testing kit's own tests on the real models run where Moonshine and Silero are already in
+the models folder (`VOICE_DIR`, or the shared one); without them they are skipped, as in CI.
+`test/fixtures/speech` was made with `voice wavs` from `test/fixtures/lines.txt`.
 
 The public interface rarely changes: give a function an options object rather than another
 argument, add an option rather than change one, and `set…(value)` rather than a toggle.

@@ -233,6 +233,72 @@ tools; give it a built one with `appleSpeech({ program })`. The ONNX models take
 `{ runtime }`, another ONNX runtime's name or path. `firstOf([appleSpeech(), moonshine()])`
 hears with the first that gets ready here, and never fetches the others.
 
+## Testing a voice flow
+
+`@heyanurai/voice/testing` plays recorded speech into a real `Conversation`, in real time,
+through the engine's real hearing and turn-taking, so a test can check what was heard, what the
+agent was asked, what was said back, and whether talking over a reply stopped it. It runs in a
+browser test (vitest's browser mode, Playwright), as the conversation needs a page's audio.
+
+```ts
+import { TestConversation } from "@heyanurai/voice/testing";
+
+const call = await TestConversation.start({ engine, agent }); // Conversation's own options
+const turn = await call.say("/fixtures/what-are-the-risks-here.wav"); // waits for the reply
+expect(turn?.heard).toMatch(/risks/i);
+expect(turn?.asked).toBe(true); // a command or a shortcut isn't asked
+expect(turn?.said[0]).toMatch(/two risks/i);
+
+const reply = call.say("/fixtures/tell-me-about-the-launch.wav");
+await call.next("speaking");
+await call.play("/fixtures/stop.wav", { delay: 300 }); // talk over it
+expect((await reply)?.interrupted).toBe(true);
+await call.stop();
+```
+
+`say()` gives the turn (`heard`, `command`, `asked`, `steps`, `said`, `interrupted`,
+`error`, and its timings in `numbers`), or `null` when nothing was heard; `call.timeline` has
+every event, in ms since the start. The page's microphone is replaced while it runs.
+
+The engine runs in Node. In vitest, give its calls to the page as browser commands:
+
+```ts
+// vitest.config.ts
+import {
+  VoiceEngine,
+  moonshine,
+  parakeet,
+  phonon,
+  silero,
+  voiceCommands,
+} from "@heyanurai/voice/node";
+
+const engine = new VoiceEngine({
+  hear: moonshine(),
+  hearTurn: parakeet(),
+  speak: phonon(),
+  detect: silero(),
+  app: "tests",
+});
+export default defineConfig({ test: { browser: { commands: voiceCommands(engine) /* … */ } } });
+
+// in the test
+import { remoteEngine } from "@heyanurai/voice";
+import { commands } from "vitest/browser";
+const engine = remoteEngine((name, args) => commands.voice(name, args));
+```
+
+In Playwright, `page.exposeFunction("voice", (name, args) => engineCalls(() => engine)[name](args))`
+does the same. Make the recordings from lines, one WAV each, a "…" in a line being a pause the
+voice carries on after:
+
+```sh
+npx voice wavs lines.txt --out fixtures                 # Phonon, on this computer
+npx voice wavs lines.txt --out fixtures --elevenlabs <voice id>   # with ELEVENLABS_API_KEY
+```
+
+`makeWavs({ lines, out, by })` in `@heyanurai/voice/node` does it from code.
+
 ## License and credits
 
 Apache 2.0. The models are their makers' and keep their licences (see [Parts](#parts)): NVIDIA's

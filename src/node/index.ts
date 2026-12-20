@@ -24,6 +24,8 @@ export { phonon } from "./models/phonon.ts";
 export { silero } from "./models/silero.ts";
 export { firstOf } from "./first-of.ts";
 export { engineCalls } from "./calls.ts";
+export { voiceCommands } from "./testing.ts";
+export { makeWavs, type MakeWavsOptions, type WavVoice } from "./wavs.ts";
 export { serveStdio } from "./stdio.ts";
 export { serve, defaultEngine, type ServeOptions, type VoiceServer } from "./server.ts";
 export { commandAgent } from "./command.ts";

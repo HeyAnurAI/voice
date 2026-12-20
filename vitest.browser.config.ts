@@ -1,8 +1,38 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
+import { VoiceEngine, defaultVoiceDir } from "./src/node/engine.ts";
+import { moonshine } from "./src/node/models/moonshine.ts";
+import { parakeet } from "./src/node/models/parakeet.ts";
+import { silero } from "./src/node/models/silero.ts";
+import { voiceCommands } from "./src/node/testing.ts";
+import { wavOf } from "./src/node/wavs.ts";
+
+/**
+ * The real models, for the testing kit's own test, where they are already on this computer
+ * (VOICE_DIR, or the shared folder): never fetched for a test, so CI goes without.
+ */
+const dir = process.env.VOICE_DIR ?? defaultVoiceDir();
+const here = (name: string) => existsSync(path.join(dir, name));
+const models = here("moonshine-base") && here("silero-vad");
+const engine = new VoiceEngine({
+  dir,
+  hear: moonshine(),
+  ...(here("parakeet-tdt-0.6b-v3") ? { hearTurn: parakeet() } : {}),
+  detect: silero(),
+  // Replies as a moment of silence: what is said back isn't under test, and needs no model.
+  speak: {
+    name: "quiet",
+    ready: () => Promise.resolve(),
+    speak: (_text, { piece }) => {
+      piece(wavOf(new Int16Array(4000), 16_000));
+      return Promise.resolve();
+    },
+  },
+  app: "voice-tests",
+});
 
 /** A second of silence at 16 kHz, as the fake microphone: nothing it hears starts a turn. */
 function silence(): string {
@@ -30,7 +60,9 @@ function silence(): string {
 export default defineConfig({
   test: {
     include: ["src/**/*.browser.test.ts"],
+    provide: { models },
     browser: {
+      commands: voiceCommands(engine),
       enabled: true,
       headless: true,
       provider: playwright({
