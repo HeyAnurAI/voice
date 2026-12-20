@@ -46,7 +46,7 @@
         color: var(--ink);
         height: 100vh;
         display: grid;
-        grid-template-rows: 52px 1fr auto;
+        grid-template-rows: 52px 1fr;
       }
       header {
         display: flex;
@@ -114,9 +114,15 @@
       main {
         display: grid;
         grid-template-columns: 250px 1fr 310px;
+        grid-template-rows: 1fr auto;
         gap: 1px;
         background: var(--line);
         min-height: 0;
+      }
+      /* Settings runs the full height; events sit under the voice and the conversation. */
+      #settings {
+        grid-column: 3;
+        grid-row: 1 / span 2;
       }
       section {
         background: var(--panel);
@@ -376,8 +382,13 @@
         background: var(--bg);
       }
       footer {
+        grid-column: 1 / span 2;
         background: var(--panel);
-        border-top: 1px solid var(--line);
+      }
+      .tune {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
       }
       footer .head {
         border-bottom: none;
@@ -452,12 +463,16 @@
         </form>
       </section>
 
-      <section>
+      <section id="settings">
         <div class="head">Settings</div>
         <div class="settings">
           <div class="group">
             <h3>Agent</h3>
             <div class="agents" id="agents"></div>
+            <div class="tune" id="tune">
+              <label class="field">Model<select id="agentModel"></select></label>
+              <label class="field">Effort<select id="agentEffort"></select></label>
+            </div>
             <div class="hint">
               Found on this computer. Another: <code>voice --agent "&lt;command&gt;"</code>
             </div>
@@ -495,12 +510,12 @@
           </div>
         </div>
       </section>
+      <footer>
+        <div class="head">Events</div>
+        <div id="events"></div>
+      </footer>
     </main>
 
-    <footer>
-      <div class="head">Events</div>
-      <div id="events"></div>
-    </footer>
     <script type="module" src="/lib/talk/talk.js"></script>
   </body>
 </html>

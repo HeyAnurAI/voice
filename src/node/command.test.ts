@@ -26,3 +26,30 @@ describe("a command as the agent", () => {
     expect(performance.now() - from).toBeLessThan(2000);
   });
 });
+
+describe("a command that fails", () => {
+  it("says why, from what it printed as an error, rather than nothing", async () => {
+    const agent = commandAgent(
+      "printf '\\033[31mGemini CLI is not running in a trusted directory.\\033[0m\\n' >&2; exit 1",
+    );
+    const said = await all(
+      agent("hello", { signal: new AbortController().signal }) as AsyncIterable<string>,
+    );
+    expect(said).toBe(
+      "The agent couldn't answer: Gemini CLI is not running in a trusted directory.",
+    );
+  });
+
+  it("says nothing more when it failed after answering, or was stopped", async () => {
+    const answered = commandAgent("echo partial; exit 3");
+    expect(
+      await all(answered("x", { signal: new AbortController().signal }) as AsyncIterable<string>),
+    ).toBe("partial\n");
+    const stop = new AbortController();
+    const stopped = commandAgent("sleep 5; exit 1");
+    setTimeout(() => {
+      stop.abort();
+    }, 50);
+    expect(await all(stopped("x", { signal: stop.signal }) as AsyncIterable<string>)).toBe("");
+  });
+});

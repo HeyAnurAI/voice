@@ -88,8 +88,19 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
   ];
   if (!agents.length) agents.push(echoAgent);
   let chosen = agents[0] as AgentChoice;
+  // Each agent's model and effort as picked, its defaults until then; undefined is its own.
+  const tuned = new Map(agents.map((a) => [a.id, { ...a.defaults }]));
+  const effortsOf = (a: AgentChoice, model: string | undefined) =>
+    a.models?.find((m) => m.name === model)?.efforts ?? a.efforts ?? [];
   const listed = () => ({
-    agents: agents.map(({ id, label, about }) => ({ id, label, ...(about ? { about } : {}) })),
+    agents: agents.map((a) => ({
+      id: a.id,
+      label: a.label,
+      ...(a.about ? { about: a.about } : {}),
+      models: (a.models ?? []).map((m) => ({ ...m, efforts: effortsOf(a, m.name) })),
+      efforts: a.efforts ?? [],
+      ...tuned.get(a.id),
+    })),
     chosen: chosen.id,
   });
   const engine = options.engine ?? defaultEngine();
@@ -120,9 +131,31 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
     if (url.pathname === "/agent") return answer(res, body);
     if (url.pathname === "/agents") return json(res, listed());
     if (url.pathname === "/agents/choose") {
-      const id = (body as { id?: unknown } | null)?.id;
+      const { id, model, effort } = (body ?? {}) as {
+        id?: unknown;
+        model?: unknown;
+        effort?: unknown;
+      };
       const next = agents.find((a) => a.id === id);
       if (!next) return send(res, 404, "No such agent.");
+      // Only what the agent offers: null or "" is its own default.
+      const tune = { ...tuned.get(next.id) };
+      if (model !== undefined) {
+        if (model === null || model === "") delete tune.model;
+        else if (typeof model === "string" && next.models?.some((m) => m.name === model))
+          tune.model = model;
+        else return send(res, 400, `${next.label} has no model ${String(model)}.`);
+      }
+      if (effort !== undefined || model !== undefined) {
+        const wanted = effort === undefined ? tune.effort : effort;
+        const allowed = effortsOf(next, tune.model);
+        if (wanted === null || wanted === "" || wanted === undefined) delete tune.effort;
+        else if (typeof wanted === "string" && allowed.includes(wanted)) tune.effort = wanted;
+        else if (effort === undefined) delete tune.effort;
+        else
+          return send(res, 400, `${next.label} takes no effort ${String(wanted)} on this model.`);
+      }
+      tuned.set(next.id, tune);
       chosen = next;
       return json(res, listed());
     }
@@ -150,7 +183,13 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
     res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
     try {
       const agent = chosen.agent;
-      for await (const e of await replyOf(() => agent(line.trim(), { signal: stop.signal }))) {
+      const { model, effort } = tuned.get(chosen.id) ?? {};
+      const turn = {
+        signal: stop.signal,
+        ...(model ? { model } : {}),
+        ...(effort ? { effort } : {}),
+      };
+      for await (const e of await replyOf(() => agent(line.trim(), turn))) {
         if (stop.signal.aborted) break;
         res.write(`${JSON.stringify(e)}\n`);
       }

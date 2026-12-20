@@ -158,8 +158,8 @@ describe("choosing on the talk page", () => {
     const url = open.url;
     expect(await (await post(`${url}agents`, {})).json()).toEqual({
       agents: [
-        { id: "a", label: "A", about: "first" },
-        { id: "b", label: "B" },
+        { id: "a", label: "A", about: "first", models: [], efforts: [] },
+        { id: "b", label: "B", models: [], efforts: [] },
       ],
       chosen: "a",
     });
@@ -186,5 +186,63 @@ describe("choosing on the talk page", () => {
     const bad = await post(`${url}engine/choose`, { role: "hear", name: "nothing" });
     expect(bad.status).toBe(400);
     expect(await bad.text()).toContain("No part named nothing");
+  });
+});
+
+describe("an agent's model and effort", () => {
+  const seen: { model?: string; effort?: string }[] = [];
+  const tuned = {
+    id: "t",
+    label: "Tuned",
+    models: [
+      { name: "quick", efforts: ["low", "high"] },
+      { name: "deep", efforts: ["max"] },
+    ],
+    defaults: { model: "quick", effort: "low" },
+    agent: (_line: string, turn: { model?: string; effort?: string }) => {
+      seen.push({
+        ...(turn.model ? { model: turn.model } : {}),
+        ...(turn.effort ? { effort: turn.effort } : {}),
+      });
+      return "ok";
+    },
+  };
+
+  it("begins with its defaults, takes a pick from its lists, and gives it with each line", async () => {
+    open = await serve({ engine: engine(), port: 0, agents: [tuned] });
+    const url = open.url;
+    const list = (await (await post(`${url}agents`, {})).json()) as {
+      agents: { model?: string; effort?: string; models: { name: string; efforts: string[] }[] }[];
+    };
+    expect(list.agents[0]).toMatchObject({ model: "quick", effort: "low" });
+    expect(list.agents[0]?.models.map((m) => [m.name, m.efforts])).toEqual([
+      ["quick", ["low", "high"]],
+      ["deep", ["max"]],
+    ]);
+    await post(`${url}agent`, { line: "one" });
+    await post(`${url}agents/choose`, { id: "t", effort: "high" });
+    await post(`${url}agent`, { line: "two" });
+    // A model that doesn't take the effort picked: its own effort, not one it can't take.
+    const deep = (await (await post(`${url}agents/choose`, { id: "t", model: "deep" })).json()) as {
+      agents: { model?: string; effort?: string }[];
+    };
+    expect(deep.agents[0]).toEqual(expect.objectContaining({ model: "deep" }));
+    expect(deep.agents[0]?.effort).toBeUndefined();
+    await post(`${url}agent`, { line: "three" });
+    expect(seen).toEqual([
+      { model: "quick", effort: "low" },
+      { model: "quick", effort: "high" },
+      { model: "deep" },
+    ]);
+  });
+
+  it("refuses a model or effort the agent doesn't offer", async () => {
+    open = await serve({ engine: engine(), port: 0, agents: [tuned] });
+    const url = open.url;
+    const model = await post(`${url}agents/choose`, { id: "t", model: "quick; rm -rf ~" });
+    expect(model.status).toBe(400);
+    const effort = await post(`${url}agents/choose`, { id: "t", effort: "max" });
+    expect(effort.status).toBe(400);
+    expect(await effort.text()).toContain("takes no effort max");
   });
 });

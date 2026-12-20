@@ -251,9 +251,65 @@ function logEvent(e: ConversationEvent): void {
 
 // --- Agent --------------------------------------------------------------------
 
-type AgentList = { agents: { id: string; label: string; about?: string }[]; chosen: string };
+type AgentInfo = {
+  id: string;
+  label: string;
+  about?: string;
+  models: { name: string; label?: string; about?: string; efforts: string[] }[];
+  efforts: string[];
+  model?: string;
+  effort?: string;
+};
+type AgentList = { agents: AgentInfo[]; chosen: string };
+
+const OWN = "Its own default";
+
+/** The chosen agent's model and effort, where it offers them. */
+function renderTune(a: AgentInfo | undefined): void {
+  const efforts = a?.models.find((m) => m.name === a.model)?.efforts ?? a?.efforts ?? [];
+  $("tune").hidden = !a || (!a.models.length && !efforts.length);
+  if (!a) return;
+  const model = $<HTMLSelectElement>("agentModel");
+  model.replaceChildren(
+    el("option", { value: "", selected: !a.model }, OWN),
+    ...a.models.map((m) =>
+      el(
+        "option",
+        { value: m.name, selected: m.name === a.model, title: m.about ?? "" },
+        m.label ?? m.name,
+      ),
+    ),
+  );
+  model.disabled = !a.models.length;
+  const effort = $<HTMLSelectElement>("agentEffort");
+  effort.replaceChildren(
+    el("option", { value: "", selected: !a.effort }, OWN),
+    ...efforts.map((e) =>
+      el("option", { value: e, selected: e === a.effort }, e[0]?.toUpperCase() + e.slice(1)),
+    ),
+  );
+  effort.disabled = !efforts.length;
+}
+
+let agentList: AgentList | null = null;
+const choose = (change: Record<string, string | null>) =>
+  void post("/agents/choose", { id: agentList?.chosen, ...change })
+    .then((l) => {
+      renderAgents(l as AgentList);
+    })
+    .catch((e: unknown) => {
+      $("status").textContent = e instanceof Error ? e.message : String(e);
+    });
+$<HTMLSelectElement>("agentModel").addEventListener("change", (e) => {
+  choose({ model: (e.target as HTMLSelectElement).value || null });
+});
+$<HTMLSelectElement>("agentEffort").addEventListener("change", (e) => {
+  choose({ effort: (e.target as HTMLSelectElement).value || null });
+});
 
 function renderAgents(list: AgentList): void {
+  agentList = list;
+  renderTune(list.agents.find((a) => a.id === list.chosen));
   $("agents").replaceChildren(
     ...list.agents.map((a) => {
       const radio = el("input", {
