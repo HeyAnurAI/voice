@@ -4,6 +4,9 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { claudeCodeAgent, codexAgent } from "./agents.ts";
 
+// The tools stood in for here are sh scripts: on macOS and Linux only.
+const posix = describe.skipIf(process.platform === "win32");
+
 /** Fake claude and codex first on the PATH: each prints the arguments it was given. */
 const bin = mkdtempSync(path.join(tmpdir(), "voice-bin-"));
 const was = process.env.PATH;
@@ -57,7 +60,7 @@ const run = async (answer: unknown) => {
 };
 const signal = new AbortController().signal;
 
-describe("Claude Code as the agent", () => {
+posix("Claude Code as the agent", () => {
   it("starts one session, goes on in it, on the model and effort picked", async () => {
     const claude = claudeCodeAgent();
     expect(claude.defaults).toEqual({ model: "haiku", effort: "low" });
@@ -105,7 +108,7 @@ describe("Claude Code as the agent", () => {
   });
 });
 
-describe("Codex as the agent", () => {
+posix("Codex as the agent", () => {
   it("offers the models its catalog lists, each with its efforts, the first at low", async () => {
     const codex = await codexAgent();
     expect(codex.models).toEqual([
@@ -125,7 +128,7 @@ describe("Codex as the agent", () => {
   });
 });
 
-describe("Claude Code's session over a conversation", () => {
+posix("Claude Code's session over a conversation", () => {
   const log = path.join(bin, "runs.log");
   const runs = () =>
     readFileSync(log, "utf8")
@@ -185,7 +188,7 @@ describe("Claude Code's session over a conversation", () => {
   });
 });
 
-describe("Claude Code's answer as it is written", () => {
+posix("Claude Code's answer as it is written", () => {
   const log = path.join(bin, "stream.log");
   const starts = () =>
     readFileSync(log, "utf8")

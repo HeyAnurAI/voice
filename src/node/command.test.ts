@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { commandAgent } from "./command.ts";
 
+// Its commands (tr, sleep, sh) are a POSIX shell's: on macOS and Linux only.
+const posix = describe.skipIf(process.platform === "win32");
+
 const all = async (stream: AsyncIterable<string>) => {
   let got = "";
   for await (const s of stream) got += s;
   return got;
 };
 
-describe("a command as the agent", () => {
+posix("a command as the agent", () => {
   it("gives the line on stdin and says its stdout", async () => {
     const agent = commandAgent("tr a-z A-Z");
     const answer = agent("fold the risks", {
@@ -35,7 +38,7 @@ describe("a command as the agent", () => {
   });
 });
 
-describe("a command that fails", () => {
+posix("a command that fails", () => {
   it("says why, from what it printed as an error, rather than nothing", async () => {
     const agent = commandAgent(
       "printf '\\033[31mGemini CLI is not running in a trusted directory.\\033[0m\\n' >&2; exit 1",
