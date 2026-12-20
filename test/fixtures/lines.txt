@@ -1,0 +1,5 @@
+# Said by ElevenLabs' stock voice River (SAz9YHcvj6GT2YYXdXww), with: voice wavs test/fixtures/lines.txt --out test/fixtures/speech --elevenlabs SAz9YHcvj6GT2YYXdXww
+What are the risks here?
+Tell me more about … the waitlist email.
+Stop.
+Never mind.
