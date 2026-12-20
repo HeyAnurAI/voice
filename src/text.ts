@@ -57,10 +57,46 @@ const MADE_UP = new Set(
 export const madeUp = (line: string) => MADE_UP.has(words(line).join(" "));
 /** A reply's closing word after its step: "Done.", "OK." */
 export const closing = (text: string) => /^\s*(done|ok|okay)?[.!]?\s*$/i.test(text);
-/** Words that stop a reply by themselves. */
+/** Words that stop a reply by themselves. "That's enough" does, by its "enough". */
 const STOPPERS = new Set("stop wait pause enough cancel quiet no".split(" "));
-/** What a person says to mean "that's all I needed": it stops a reply, though its words are common ones. */
-const HEARD_ENOUGH = ["got it", "understood", "i understand", "that's enough", "makes sense"];
+
+/**
+ * What people say while they listen, by language: said over a reply, alone or together ("oh, I
+ * see", "yeah, sounds good"), they never stop it. "Got it" and "makes sense" are among them: the
+ * reply goes on (2026-12-20, it had stopped). "No", "wait" and "stop" are left out: they stop
+ * it. After pipedog's lists (BSD-2), for the languages Parakeet hears most.
+ */
+export const BACKCHANNELS: Readonly<Record<string, readonly string[]>> = {
+  en: "yes|yeah|yep|yup|ok|okay|right|alright|all right|sure|uh huh|mhm|mm|mm hm|mm hmm|hmm|hm|uh|um|ah|oh|i see|got it|makes sense|that makes sense|understood|i understand|i know|cool|great|fine|good|nice|perfect|awesome|interesting|wow|exactly|totally|true|that's true|absolutely|definitely|indeed|of course|fair enough|sounds good|that sounds good|go on|go ahead|keep going|carry on|thanks|thank you".split(
+    "|",
+  ),
+  es: "sí|si|vale|claro|ajá|aja|eh|bueno|de acuerdo|entiendo|ya|exacto|perfecto|bien|muy bien|sigue".split(
+    "|",
+  ),
+  fr: "oui|ouais|d'accord|dac|euh|bien sûr|je vois|exactement|parfait|voilà|bon|très bien|vas y".split(
+    "|",
+  ),
+  de: "ja|jo|genau|klar|aha|stimmt|gut|alles klar|verstehe|ich verstehe|richtig|super".split("|"),
+  it: "sì|certo|va bene|capito|esatto|perfetto|giusto|bene|vai".split("|"),
+  pt: "sim|tá|ta|certo|entendi|exato|perfeito|beleza|tá bom|ta bom|uhum".split("|"),
+};
+/** Every language's, as words, longest first: hearing doesn't say which language it heard. */
+const LISTENING = Object.values(BACKCHANNELS)
+  .flat()
+  .map(words)
+  .sort((a, b) => b.length - a.length);
+
+/** Whether these words are only what people say while listening, `more` (an app's own) too. */
+export function listening(said: readonly string[], more: readonly string[] = []): boolean {
+  if (!said.length) return false;
+  const phrases = more.length ? [...more.map(words), ...LISTENING] : LISTENING;
+  for (let at = 0; at < said.length;) {
+    const match = phrases.find((p) => p.length && p.every((w, i) => said[at + i] === w));
+    if (!match) return false;
+    at += match.length;
+  }
+  return true;
+}
 
 const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 function distance(a: string, b: string): number {
@@ -168,23 +204,32 @@ export function sentencesIn(text: string): { whole: string[]; rest: string } {
  * leaks past the echo canceller is a rough hearing of the reply, so a word near one of the
  * reply's counts as the reply's.
  */
-export function ownWords(heard: string, reply: string): string[] {
+export function ownWords(
+  heard: string,
+  reply: string,
+  { backchannels = [] }: { backchannels?: readonly string[] } = {},
+): string[] {
   const said = words(reply);
   const near = (w: string) =>
     said.some((r) => r === w || (w.length >= 5 && r.length >= 5 && distance(w, r) <= 2));
-  const own = real(heard).filter((w) => !near(w));
-  return own;
+  const own = words(heard).filter((w) => !near(w));
+  // "Oh, I see": only showing they're listening, however many words it takes.
+  if (listening(own, backchannels)) return [];
+  return own.filter((w) => !BACKCHANNEL.has(w));
 }
 
-export function interrupts(heard: string, reply: string): boolean {
+/**
+ * Whether what was heard over a reply stops it. `backchannels`: more of what people say while
+ * listening, which never does (`BACKCHANNELS` has the usual ones).
+ */
+export function interrupts(
+  heard: string,
+  reply: string,
+  options: { backchannels?: readonly string[] } = {},
+): boolean {
   // "Thank you." is what hearing makes of the reply's own echo: it stops nothing.
   if (madeUp(heard)) return false;
-  // "Got it" stops it, unless those are the reply's own words coming back.
-  const line = ` ${words(heard).join(" ")} `;
-  const replyLine = ` ${words(reply).join(" ")} `;
-  if (HEARD_ENOUGH.some((p) => line.includes(` ${p} `) && !replyLine.includes(` ${p} `)))
-    return true;
-  const own = ownWords(heard, reply);
+  const own = ownWords(heard, reply, options);
   // A real interruption brings words of its own: at least two, not the reply's and not "okay";
   // or one that says so by itself, as "stop" and "wait" do.
   return own.length >= 2 || own.some((w) => STOPPERS.has(w));

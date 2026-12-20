@@ -217,6 +217,11 @@ export type ConversationOptions = {
     pauseMs?: number;
     /** Whether talking over a reply stops it; true by default. */
     interruptions?: boolean;
+    /**
+     * More of what people say while listening, in any language, beyond `BACKCHANNELS`: said over
+     * a reply, alone or together ("mm, I see"), it goes on.
+     */
+    backchannels?: readonly string[];
   };
   /**
    * Whether what is said to the conversation itself works ("never mind", "say that again",
@@ -1467,8 +1472,9 @@ export class Conversation {
       this.checking = false;
       if (turn !== this.speakingTurn || this.state.phase !== "speaking") return;
       // A word of their own, though not enough to stop it: they may be starting as it ends.
-      if (ownWords(heard, this.replyText).length) this.ownAt = performance.now();
-      if (!interrupts(heard, this.replyText)) return;
+      const listening = { backchannels: this.o.turnTaking?.backchannels ?? [] };
+      if (ownWords(heard, this.replyText, listening).length) this.ownAt = performance.now();
+      if (!interrupts(heard, this.replyText, listening)) return;
       // They are talking: it stops, and what they have said so far opens their turn. Only this
       // stretch of it: an "okay" said earlier that stopped nothing isn't part of what they say now.
       this.keepFrom = this.wordsFrom(now);

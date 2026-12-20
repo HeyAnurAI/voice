@@ -35,7 +35,7 @@ export { FILLERS } from "./fillers.ts";
 export type { LocalCommand } from "./local.ts";
 export type { TurnNumbers } from "./timing.ts";
 /** For a reply said elsewhere: its text as it should sound, cut into sentences; names put right. */
-export { namesFixed, sentencesIn, spokenText } from "./text.ts";
+export { BACKCHANNELS, namesFixed, sentencesIn, spokenText } from "./text.ts";
 export {
   PHONON_VOICES,
   DEFAULT_PHONON_VOICE,
