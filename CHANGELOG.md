@@ -1,0 +1,63 @@
+# Changelog
+
+What changed in each release. The project follows [semantic versioning](https://semver.org);
+before 1.0, a minor release may change the interface, and says how here.
+
+## Unreleased
+
+### Added
+
+- Claude Code's reply is said as it is written (`--output-format stream-json`), not once it has
+  all been written: the first reply starts about 3 s sooner, later ones about 0.3 s sooner. (#10)
+- `claudeCodeAgent` starts the next line's run as each answer ends, so it is ready when the line
+  comes; `claudeCodeAgent({ startAhead: false })` for none waiting. (#10)
+- `AgentChoice.close()`, which lets go of what an agent keeps running between lines;
+  `server.close()` calls it. (#10)
+
+### Changed
+
+- `serve()` loads the hearing models as soon as they are ready, so the first turn isn't kept
+  waiting about a second for them. (#11)
+- A turn's `pauseMs` is timed from the voice's last sound, about 0.2 s earlier than before: the
+  numbers grow, and turns end when they did. (#11)
+
+### Fixed
+
+- After talking over a reply on a stream an app made (a `MediaStreamAudioDestinationNode`), the
+  whole line is heard, not only its end. (#8)
+
+## 0.2.0 (2026-12-20)
+
+### Added
+
+- `serve()` and `npx voice`: a local server with a talk console. Pick the agent (Claude Code,
+  Codex, Gemini or any command), its model and effort, the hearing and speaking models, the
+  voice, and the microphone and speakers; see each turn's timings and events. (#1, #2)
+- The logo, in the console, its tab icon and the README. (#3, #4)
+- The agent is given the conversation so far (`Turn.messages`) and its id
+  (`Turn.conversationId`); Claude Code keeps one session per conversation. (#7)
+- An agent can say it couldn't answer (`{ kind: "error" }`), and the person hears why. (#6, #7)
+- `turnTaking: { pauseMs, interruptions }` and `commands: false` options. (#7)
+
+### Changed (breaking)
+
+- `onEvent` replaces `onHeard`, `onIdle` and `onMeasure`; timings are camelCase. (#7)
+- `status()` gives `{ on, progress, parts, errors }`, each part's state under `parts`. (#7)
+- Parts take an options object: `moonshine({ runtime })`, `parakeet({ runtime })`,
+  `silero({ runtime })`, `appleSpeech({ program })`. (#7)
+- `firstOf([...])` replaces `preferApple(...)`. (#7)
+- Fewer exports: only what an app uses. (#7)
+
+### Fixed
+
+- Switching voice off removes only the parts' own files, never the whole folder. (#6)
+- The server takes calls only with its per-run key, from its own page. (#6)
+- Text starting with "-" is spoken. (#6)
+- Starting, stopping and switching the microphone at once no longer race. (#6)
+- Model downloads are pinned to a revision and checked by hash. (#6)
+
+## 0.1.0 (2026-12-20)
+
+The first release: Anur's voice mode as a library. A `Conversation` for the browser that takes
+turns, says the reply a sentence at a time while it is written, and stops when talked over;
+and a Node `VoiceEngine` running Moonshine, Parakeet, Apple's speech, Phonon and Silero locally.

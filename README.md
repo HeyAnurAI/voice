@@ -2,6 +2,11 @@
 
 # @heyanurai/voice
 
+[![npm](https://img.shields.io/npm/v/@heyanurai/voice)](https://www.npmjs.com/package/@heyanurai/voice)
+[![CI](https://github.com/HeyAnurAI/voice/actions/workflows/ci.yml/badge.svg)](https://github.com/HeyAnurAI/voice/actions/workflows/ci.yml)
+[![types](https://img.shields.io/npm/types/@heyanurai/voice)](https://www.npmjs.com/package/@heyanurai/voice)
+[![license](https://img.shields.io/npm/l/@heyanurai/voice)](LICENSE)
+
 Talk to your app, with every model running on your own computer. It listens, knows when you've
 finished a sentence, starts saying the reply while it's still being written, and stops when you
 talk over it. Nothing you say leaves your computer unless your agent sends it.
@@ -233,4 +238,6 @@ hears with the first that gets ready here, and never fetches the others.
 Apache 2.0. The models are their makers' and keep their licences (see [Parts](#parts)): NVIDIA's
 Parakeet TDT (CC-BY-4.0), Moonshine (MIT), Silero VAD (MIT), and Phonon with its runner `ptts`,
 from gradium-ai (Apache 2.0). Made by [Anur](https://heyanur.ai); the logo is Anur's sphere,
-speaking (`scripts/logo.mjs`). To work on it, see [CONTRIBUTING.md](CONTRIBUTING.md).
+speaking (`scripts/logo.mjs`). To work on it, see [CONTRIBUTING.md](CONTRIBUTING.md); what
+changed in each release is in [CHANGELOG.md](CHANGELOG.md), and security issues are reported as
+[SECURITY.md](SECURITY.md) says.
