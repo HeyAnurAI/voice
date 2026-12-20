@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -23,7 +23,18 @@ beforeAll(() => {
     writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`);
     chmodSync(path.join(bin, name), 0o755);
   };
-  tool("claude", 'echo "$@"');
+  // Echoes its arguments; with VOICE_TEST_LOG set, logs each run's start and end, sleeps
+  // VOICE_TEST_SLEEP, and answers --resume as Claude does for a session never made.
+  tool(
+    "claude",
+    [
+      'if [ -n "$VOICE_TEST_LOG" ]; then echo "start $*" >> "$VOICE_TEST_LOG"; fi',
+      'case "$*" in *--resume*) if [ -n "$VOICE_TEST_NOSESSION" ]; then echo "Error: No conversation found with session ID x" >&2; exit 1; fi;; esac',
+      'sleep "${VOICE_TEST_SLEEP:-0}"',
+      'echo "$@"',
+      'if [ -n "$VOICE_TEST_LOG" ]; then echo "end" >> "$VOICE_TEST_LOG"; fi',
+    ].join("\n"),
+  );
   tool("codex", `if [ "$1" = debug ]; then echo '${CATALOG}'; else echo "$@"; fi`);
   process.env.PATH = `${bin}${path.delimiter}${was ?? ""}`;
 });
@@ -71,5 +82,61 @@ describe("Codex as the agent", () => {
     expect(codex.defaults).toEqual({ model: "fast-one", effort: "low" });
     const said = await run(codex.agent("hi", { signal, model: "fast-one", effort: "high" }));
     expect(said).toBe("exec -m fast-one -c model_reasoning_effort=high -");
+  });
+});
+
+describe("Claude Code's session over a conversation", () => {
+  const log = path.join(bin, "runs.log");
+  const runs = () =>
+    readFileSync(log, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => (l.startsWith("start") ? (l.includes("--resume") ? "resume" : "new") : l));
+  afterAll(() => {
+    delete process.env.VOICE_TEST_LOG;
+    delete process.env.VOICE_TEST_SLEEP;
+    delete process.env.VOICE_TEST_NOSESSION;
+  });
+
+  it("goes on in the session after a first answer that was stopped", async () => {
+    writeFileSync(log, "");
+    process.env.VOICE_TEST_LOG = log;
+    process.env.VOICE_TEST_SLEEP = "2";
+    const claude = claudeCodeAgent();
+    const stop = new AbortController();
+    setTimeout(() => {
+      stop.abort();
+    }, 200);
+    await run(claude.agent("first", { signal: stop.signal }));
+    process.env.VOICE_TEST_SLEEP = "0";
+    const said = await run(claude.agent("second", { signal }));
+    expect(said).toContain("--resume");
+  });
+
+  it("begins the session after all when the stopped first answer never made it", async () => {
+    writeFileSync(log, "");
+    process.env.VOICE_TEST_LOG = log;
+    process.env.VOICE_TEST_SLEEP = "2";
+    const claude = claudeCodeAgent();
+    const stop = new AbortController();
+    setTimeout(() => {
+      stop.abort();
+    }, 200);
+    await run(claude.agent("first", { signal: stop.signal }));
+    process.env.VOICE_TEST_SLEEP = "0";
+    process.env.VOICE_TEST_NOSESSION = "1";
+    const said = await run(claude.agent("second", { signal }));
+    delete process.env.VOICE_TEST_NOSESSION;
+    expect(said).toContain("--session-id");
+    expect(said).not.toContain("couldn't answer");
+  });
+
+  it("runs one turn at a time: the second waits for the first to end", async () => {
+    writeFileSync(log, "");
+    process.env.VOICE_TEST_LOG = log;
+    process.env.VOICE_TEST_SLEEP = "0.4";
+    const claude = claudeCodeAgent();
+    await Promise.all([run(claude.agent("one", { signal })), run(claude.agent("two", { signal }))]);
+    expect(runs()).toEqual(["new", "end", "resume", "end"]);
   });
 });

@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import type * as Ort from "onnxruntime-node";
 import { fetchTo, has } from "../fetch-to.ts";
@@ -6,7 +7,8 @@ import type { DetectingPart, Listener } from "../parts.ts";
 
 /** Silero VAD: whether sound is a person's voice (speech.ts). */
 const SPEECH_FILE = "model.onnx";
-const SPEECH_FROM = "https://huggingface.co/onnx-community/silero-vad/resolve/main/onnx/";
+const SPEECH_FROM =
+  "https://huggingface.co/onnx-community/silero-vad/resolve/e71cae966052b992a7eca6b17738916ce0eca4ec/onnx/";
 const SPEECH_SHA256 = "a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808";
 
 const RATE = 16_000;
@@ -30,6 +32,14 @@ export function silero(onnx = "onnxruntime-node"): DetectingPart {
     licence: "MIT",
     has: ({ dir }) => has(at(dir)),
     bytes: 2_000_000,
+    remove: async ({ dir }) => {
+      await rm(path.dirname(at(dir)), { recursive: true, force: true });
+    },
+    close: async () => {
+      const was = session;
+      session = null;
+      await (await was?.catch(() => null))?.release();
+    },
     ready: async ({ dir, fetching, signal }) => {
       if (await has(at(dir))) return;
       fetching();

@@ -67,7 +67,10 @@ export type EngineOptions = {
   speak: SpeakingPart;
   /** Tells whether sound is a voice at all: without it, loudness decides. */
   detect?: DetectingPart;
-  /** Which app this is, for a folder several apps share: its files go only once none has voice on. */
+  /**
+   * Which app this is, for a folder several apps share: the models' files go only once none has
+   * voice on, and `wasOn` remembers it between runs. This run alone when left out.
+   */
   app?: string;
   /** Other parts each role may be switched to (`choose`), besides the one given for it. */
   choices?: {
@@ -89,6 +92,10 @@ export class VoiceEngine {
   private tries = 0;
   private on = false;
   private stop = new AbortController();
+  /** Roles whose part can't run here at all (no runner for this system): not tried again. */
+  private readonly cannot = new Set<keyof VoiceStatus>();
+  /** Each part's fetch under way, so a part switched away from stops fetching. */
+  private readonly fetches = new Map<AnyPart, AbortController>();
   private now: VoiceStatus = { hear: "none", speak: "none", turn: "none" };
 
   private readonly dir: string;
@@ -106,7 +113,8 @@ export class VoiceEngine {
     this.turn = options.hearTurn ?? null;
     this.speaking = options.speak;
     this.speech = options.detect;
-    this.who = options.app ?? "app";
+    // This run alone: two apps that don't say which they are never switch off each other's models.
+    this.who = options.app ?? `run-${String(process.pid)}`;
     const c = options.choices ?? {};
     const unique = (parts: readonly (AnyPart | undefined)[]) =>
       parts.filter((p, i): p is AnyPart => !!p && parts.findIndex((q) => q?.name === p.name) === i);
@@ -169,7 +177,11 @@ export class VoiceEngine {
     if (part === null && (role === "hear" || role === "speak"))
       throw new Error(`${role} can't be left empty.`);
     if (this.current(role)?.name === (part?.name ?? null)) return;
+    const was = this.current(role);
     this.set(role, part);
+    const key = STATUS[role];
+    if (key) this.cannot.delete(key);
+    if (was) this.fetches.get(was)?.abort();
     await this.saveChoices();
     if (!this.on) return;
     if (role === "detect") void this.makeSpeech();
@@ -272,17 +284,35 @@ export class VoiceEngine {
       void this.fetchBehind();
       return;
     }
+    await this.close();
+    await rm(path.join(this.users, this.who), { force: true }).catch(() => undefined);
+    // Another app on this computer still has voice on: its files stay for it.
+    if ((await readdir(this.users).catch(() => [] as string[])).length) return;
+    // Only what the parts fetched goes, each by its own hand: never the folder, which may be
+    // anyone's, nor a part's files it can't say it fetched.
+    const at = { dir: this.dir };
+    for (const part of this.everyPart()) await part.remove?.(at).catch(() => undefined);
+  }
+
+  /** Every part this engine may have, chosen or not. */
+  private everyPart(): AnyPart[] {
+    return [...new Set(Object.values(this.pool).flat())];
+  }
+
+  /**
+   * Let go of everything: fetches stop, loaded models are released, helper programs end. The
+   * files stay. Voice comes back with `setOn(true)`.
+   */
+  async close(): Promise<void> {
+    this.on = false;
     this.stop.abort();
+    for (const own of this.fetches.values()) own.abort();
+    this.fetches.clear();
     await this.getting?.catch(() => undefined);
     this.now = { hear: "none", speak: "none", turn: "none" };
     this.speechReady = false;
     this.live = null;
-    await rm(path.join(this.users, this.who), { force: true }).catch(() => undefined);
-    // Another app on this computer still has voice on: its files stay for it.
-    if ((await readdir(this.users).catch(() => [] as string[])).length) return;
-    // Each try can fail on a file still held open (Windows): what is left goes on the next off.
-    await rm(this.dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
-    await mkdir(this.dir, { recursive: true }).catch(() => undefined);
+    for (const part of this.everyPart()) await part.close?.().catch(() => undefined);
   }
 
   /** Get both parts ready, once, behind everything else; safe to call again. */
@@ -296,8 +326,11 @@ export class VoiceEngine {
       this.turn ? this.make("turn", this.turn) : Promise.resolve(),
     ])
       .then(() => {
-        // A fetch that failed (the network dropped) is tried again in a while, a few times.
-        const missing = Object.values(this.now).includes("none");
+        // A fetch that failed (the network dropped) is tried again in a while, a few times; a
+        // part that can't run here at all isn't.
+        const missing = (Object.keys(this.now) as (keyof VoiceStatus)[]).some(
+          (k) => this.now[k] === "none" && !this.cannot.has(k),
+        );
         if (this.on && missing && this.tries++ < 5)
           setTimeout(() => void this.fetchBehind(), 30_000);
       })
@@ -319,9 +352,17 @@ export class VoiceEngine {
     return this.current(role) === part;
   }
 
+  /** A fetch's own signal: ended by switching the part away, or voice off. */
+  private fetchSignal(part: AnyPart): AbortSignal {
+    this.fetches.get(part)?.abort();
+    const own = new AbortController();
+    this.fetches.set(part, own);
+    return AbortSignal.any([own.signal, this.stop.signal]);
+  }
+
   private async make(which: keyof VoiceStatus, part: HearingPart | SpeakingPart): Promise<void> {
     try {
-      const signal = this.stop.signal;
+      const signal = this.fetchSignal(part);
       await part.ready({
         dir: this.dir,
         fetching: () => {
@@ -333,6 +374,7 @@ export class VoiceEngine {
     } catch (e) {
       if (!this.still(which, part)) return;
       this.mark(which, "none");
+      if ((e as { permanent?: boolean } | null)?.permanent) this.cannot.add(which);
       if (!this.on) return;
       console.warn(`Voice couldn't get ${part.name} ready:`, e);
     }
@@ -345,7 +387,7 @@ export class VoiceEngine {
       await part?.ready({
         dir: this.dir,
         fetching: () => undefined,
-        signal: this.stop.signal,
+        ...(part ? { signal: this.fetchSignal(part) } : {}),
       });
       if (part === this.speech) this.speechReady = !!part && !this.stop.signal.aborted;
     } catch (e) {

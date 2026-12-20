@@ -12,6 +12,9 @@ import type { HearingPart } from "../parts.ts";
  * `program` is that file; left out, it is built from the Swift beside this the first time
  * it gets ready, where Xcode's tools are. `ready` fails where it can't hear (an older macOS).
  */
+/** How long the helper may take over one stretch of sound. */
+const HEAR_TIMEOUT_MS = 20_000;
+
 export function appleSpeech(program?: string): HearingPart {
   let child: ChildProcess | null = null;
   // The program, once known: given, or built into the voice folder.
@@ -35,10 +38,18 @@ export function appleSpeech(program?: string): HearingPart {
       if (m.error) w.fail(new Error(m.error));
       else w.ok(m.text ?? "");
     });
-    c.on("exit", () => {
-      for (const w of waiting.values()) w.fail(new Error("apple-hear stopped."));
+    const gone = (why: string) => {
+      for (const w of waiting.values()) w.fail(new Error(why));
       waiting.clear();
+    };
+    c.on("exit", () => {
+      gone("apple-hear stopped.");
     });
+    // A helper that can't start, or dies mid-write, fails the waiting turns: it never takes the app down.
+    c.on("error", (e) => {
+      gone(`apple-hear couldn't run: ${e.message}`);
+    });
+    c.stdin.on("error", () => undefined);
     // Voice mode outlives no one: Anur quitting takes it with it.
     c.unref();
     child = c;
@@ -46,6 +57,15 @@ export function appleSpeech(program?: string): HearingPart {
   };
   return {
     name: "apple-speech",
+    // The helper it built, never one it was given; macOS's own model is macOS's to keep.
+    remove: async ({ dir }) => {
+      if (!program) await rm(path.dirname(built(dir)), { recursive: true, force: true });
+    },
+    close: () => {
+      child?.kill();
+      child = null;
+      return Promise.resolve();
+    },
     label: "Apple speech",
     about: "macOS 26's own, quick and sure",
     licence: "macOS",
@@ -90,7 +110,27 @@ export function appleSpeech(program?: string): HearingPart {
       exe ||= built(dir);
       const id = String(++next);
       const words = await new Promise<string>((ok, fail) => {
-        waiting.set(id, { ok, fail });
+        // A helper that stops answering fails the turn, rather than leaving it at work for good.
+        const timer = setTimeout(() => {
+          waiting.delete(id);
+          fail(new Error("apple-hear didn't answer in time."));
+        }, HEAR_TIMEOUT_MS);
+        const done = (f: () => void) => {
+          clearTimeout(timer);
+          f();
+        };
+        waiting.set(id, {
+          ok: (s) => {
+            done(() => {
+              ok(s);
+            });
+          },
+          fail: (e) => {
+            done(() => {
+              fail(e);
+            });
+          },
+        });
         const bytes = Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength);
         running().stdin?.write(`${JSON.stringify({ id, pcm: bytes.toString("base64") })}\n`);
       });
@@ -152,6 +192,14 @@ export function preferApple(
       return part().licence ?? "";
     },
     has: async (context) => (await part().has?.(context)) ?? false,
+    remove: async (context) => {
+      await apple?.remove?.(context);
+      await fallback.remove?.(context);
+    },
+    close: async () => {
+      await apple?.close?.();
+      await fallback.close?.();
+    },
     ready: async (context) => {
       const { dir, signal } = context;
       if (apple)

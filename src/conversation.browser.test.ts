@@ -211,3 +211,84 @@ describe("what a conversation keeps and tells", () => {
     await conv.setSpeaker(undefined);
   });
 });
+
+describe("starting and stopping, however they overlap", () => {
+  /** getUserMedia, counted, and held until let go, so a test can act while it is asked for. */
+  function holdMicrophone() {
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    const got: MediaStream[] = [];
+    let calls = 0;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((r) => (release = r));
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      calls++;
+      await held;
+      const s = await real(c);
+      got.push(s);
+      return s;
+    };
+    return {
+      calls: () => calls,
+      got,
+      release,
+      restore: () => {
+        navigator.mediaDevices.getUserMedia = real;
+      },
+    };
+  }
+
+  it("starts once when started twice at once: one microphone, one set of audio", async () => {
+    const mic = holdMicrophone();
+    const Real = window.AudioContext;
+    let contexts = 0;
+    window.AudioContext = class extends Real {
+      constructor(o?: AudioContextOptions) {
+        super(o);
+        contexts++;
+      }
+    };
+    try {
+      const { conv } = talk(() => "");
+      const a = conv.start();
+      const b = conv.start();
+      mic.release();
+      await Promise.all([a, b]);
+      expect(mic.calls()).toBe(1);
+      // One start: its playing and its listening contexts, and no second pair left running.
+      expect(contexts).toBe(2);
+      expect(conv.get()).toMatchObject({ on: true, micOn: true });
+    } finally {
+      mic.restore();
+      window.AudioContext = Real;
+    }
+  });
+
+  it("leaves nothing on when stopped while the microphone is asked for", async () => {
+    const mic = holdMicrophone();
+    try {
+      const { conv } = talk(() => "");
+      const starting = conv.start();
+      conv.stop();
+      mic.release();
+      await starting;
+      expect(conv.get()).toMatchObject({ on: false, micOn: false });
+      expect(mic.got.flatMap((s) => s.getTracks()).every((t) => t.readyState === "ended")).toBe(
+        true,
+      );
+    } finally {
+      mic.restore();
+    }
+  });
+
+  it("can start again after the microphone was refused", async () => {
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = () =>
+      Promise.reject(new DOMException("No.", "NotAllowedError"));
+    const { conv } = talk(() => "");
+    await expect(conv.start()).rejects.toThrow("No.");
+    expect(conv.get().on).toBe(false);
+    navigator.mediaDevices.getUserMedia = real;
+    await conv.start();
+    expect(conv.get().on).toBe(true);
+  });
+});

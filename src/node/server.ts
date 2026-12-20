@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -34,9 +35,11 @@ export type ServeOptions = {
 };
 
 export type VoiceServer = {
-  /** Where the talk page is. */
+  /** Where the talk page is, with this run's key: open it to talk. */
   url: string;
-  /** Stops listening; the engine's files stay. */
+  /** This run's key: every call but the page's own files carries it, as the page's cookie does. */
+  key: string;
+  /** Stops listening and any answer under way, and lets go of the engine it made; files stay. */
   close: () => Promise<void>;
 };
 
@@ -114,19 +117,43 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
   const origins = new Set<string>();
 
   const server = createServer();
+  // This run's key, and the answers under way, so closing stops them.
+  const key = randomBytes(18).toString("base64url");
+  const answering = new Set<AbortController>();
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    // Another website can't ask this one anything, and neither can a name pointed at it
-    // from outside (DNS rebinding), while it listens on this computer only.
-    if (req.headers.origin && !origins.has(req.headers.origin)) {
+    // Another website can't ask this one anything: a page may ask only from where it is.
+    const from = req.headers.origin;
+    if (from && !origins.has(from) && from !== `http://${req.headers.host ?? ""}`) {
       return send(res, 403, "Not from here.");
     }
+    // Nor can a name pointed at it from outside (DNS rebinding), while it listens on this computer only.
     if (LOOPBACK.has(host) && !LOOPBACK.has(hostname(req.headers.host))) {
       return send(res, 403, "Not from here.");
     }
     const url = new URL(req.url ?? "/", origin);
+    // The page: opened with this run's key, which becomes its cookie and leaves the address.
+    if (req.method === "GET" && url.pathname === "/") {
+      if (same(url.searchParams.get("key"), key)) {
+        res.writeHead(303, {
+          location: "/",
+          "set-cookie": `${COOKIE}=${key}; HttpOnly; SameSite=Strict; Path=/`,
+        });
+        res.end();
+        return;
+      }
+      if (!same(cookieOf(req), key)) return send(res, 401, LOCKED);
+      return file(res, url.pathname);
+    }
+    // The package's own files are anyone's: they are on npm.
     if (req.method === "GET") return file(res, url.pathname);
     if (req.method !== "POST") return send(res, 405, "Not allowed.");
+    // Everything else needs this run's key: another program or person on this computer, or on
+    // the network with `host`, can't talk to the agent without it.
+    const given = req.headers["x-voice-key"];
+    if (!same(typeof given === "string" ? given : cookieOf(req), key)) {
+      return send(res, 401, LOCKED);
+    }
     const body = await bodyOf(req);
     if (body === TOO_MUCH) return send(res, 413, "Too much.");
     if (url.pathname === "/agent") return answer(res, body);
@@ -177,6 +204,8 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
     const line = (body as { line?: unknown } | null)?.line;
     if (typeof line !== "string" || !line.trim()) return send(res, 400, "No line.");
     const stop = new AbortController();
+    answering.add(stop);
+    stop.signal.addEventListener("abort", () => answering.delete(stop), { once: true });
     // The page stopped the answer (or went): the agent's work stops too.
     res.on("close", () => {
       if (!res.writableFinished) stop.abort();
@@ -197,6 +226,7 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
     } catch (e) {
       if (!stop.signal.aborted) console.warn("[voice] the agent failed:", e);
     }
+    answering.delete(stop);
     res.end();
   }
 
@@ -238,15 +268,42 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
   });
   void engine.setOn(true);
   return {
-    url: `${origin}/`,
-    close: () =>
-      new Promise<void>((resolve) => {
-        server.closeAllConnections();
+    url: `${origin}/?key=${key}`,
+    key,
+    close: async () => {
+      // Answers under way stop, and with them the agents' runs.
+      for (const stop of answering) stop.abort();
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => {
         server.close(() => {
           resolve();
         });
-      }),
+      });
+      // The engine it made itself is its to let go of; one it was given is the caller's.
+      if (!options.engine) await engine.close();
+    },
   };
+}
+
+const COOKIE = "voice-key";
+const LOCKED =
+  "This needs the address voice printed when it started: it carries a key, so only you can talk to it.";
+
+/** The key in the page's cookie. */
+function cookieOf(req: IncomingMessage): string | null {
+  for (const part of (req.headers.cookie ?? "").split(";")) {
+    const [name, ...value] = part.trim().split("=");
+    if (name === COOKIE) return value.join("=");
+  }
+  return null;
+}
+
+/** Whether `given` is the key, in a time that says nothing about how close it was. */
+function same(given: string | null | undefined, key: string): boolean {
+  if (!given) return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(key);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /** A Host header's name, without its port. */

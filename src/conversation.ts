@@ -137,7 +137,10 @@ export type ReplyEvent =
 
 /** One turn of the conversation, as the agent is given it. */
 export type Turn = {
-  /** Aborts when the person stops the answer ("never mind", `cancel`, `stop`): stop the work. */
+  /**
+   * Aborts when the answer isn't wanted any more: the person stopped it ("never mind", `cancel`,
+   * `stop`), talked over it, or asked something else. Stop the work.
+   */
   signal: AbortSignal;
   /** The model the person picked for the agent, by its name; the agent's own default when left out. */
   model?: string;
@@ -485,8 +488,23 @@ export class Conversation {
     if (this.state.on && line) this.news.push(line);
   }
 
-  async start(): Promise<void> {
-    if (this.state.on) return;
+  /** Starting, while the microphone is asked for: a second start waits on the first. */
+  private starting: Promise<void> | null = null;
+  /** Which start this is: `stop` moves it on, so a start it overtook leaves nothing running. */
+  private run = 0;
+  /** The microphone being opened: opening it twice opens it once. */
+  private opening: Promise<void> | null = null;
+
+  start(): Promise<void> {
+    if (this.state.on) return Promise.resolve();
+    this.starting ??= this.begin().finally(() => {
+      this.starting = null;
+    });
+    return this.starting;
+  }
+
+  private async begin(): Promise<void> {
+    const run = ++this.run;
     this.ctx = new AudioContext();
     this.decodeCtx = new AudioContext({ sampleRate: 16_000 });
     this.analyser = this.ctx.createAnalyser();
@@ -496,8 +514,16 @@ export class Conversation {
     this.agentMeter = this.ctx.createAnalyser();
     this.agentMeter.fftSize = 1024;
     this.out.connect(this.agentMeter);
-    await this.applySink();
-    await this.openMic();
+    try {
+      await this.applySink();
+      await this.openMic();
+    } catch (e) {
+      // No microphone (refused, or none there): nothing of this start is left running.
+      if (run === this.run) this.stop();
+      throw e;
+    }
+    // Stopped while the microphone was asked for: that stop has cleared everything.
+    if (run !== this.run) return;
     this.tick = setInterval(() => {
       this.onTick();
     }, TICK_MS);
@@ -517,8 +543,19 @@ export class Conversation {
   }
 
   /** The microphone opened, and a fresh recording begun on it. */
-  private async openMic(): Promise<void> {
-    this.stream = await navigator.mediaDevices.getUserMedia({
+  private openMic(): Promise<void> {
+    this.opening ??= this.openMicNow().finally(() => {
+      this.opening = null;
+    });
+    return this.opening;
+  }
+
+  private micEpoch = 0;
+
+  private async openMicNow(): Promise<void> {
+    const run = this.run;
+    const epoch = this.micEpoch;
+    const stream = await navigator.mediaDevices.getUserMedia({
       // The microphone doesn't turn itself up in the quiet: that made a silence sound like speech.
       audio: {
         channelCount: 1,
@@ -528,7 +565,13 @@ export class Conversation {
         ...(this.mic ? { deviceId: { exact: this.mic } } : {}),
       },
     });
-    if (!this.ctx || !this.analyser) return;
+    // Stopped, or the microphone closed, while it was asked for: it is let go of at once.
+    if (run !== this.run || epoch !== this.micEpoch || !this.ctx || !this.analyser) {
+      for (const t of stream.getTracks()) t.stop();
+      return;
+    }
+    if (this.stream) for (const t of this.stream.getTracks()) t.stop();
+    this.stream = stream;
     this.source = this.ctx.createMediaStreamSource(this.stream);
     this.source.connect(this.analyser);
     this.idleAt = performance.now();
@@ -582,6 +625,8 @@ export class Conversation {
 
   /** The microphone let go of, so nothing is heard and the system shows it is off. */
   private closeMic(): void {
+    // A microphone still being opened finds it closed, and lets go of what it got.
+    this.micEpoch += 1;
     if (this.recorder && this.recorder.state !== "inactive") this.recorder.stop();
     for (const t of this.stream?.getTracks() ?? []) t.stop();
     this.source?.disconnect();
@@ -615,6 +660,8 @@ export class Conversation {
   }
 
   stop(): void {
+    // Any start or microphone still being asked for finds it stopped, and lets go of what it got.
+    this.run += 1;
     this.news = [];
     // Its question still being answered: that work ends with the conversation. Left running,
     // a conversation started again would wait behind it.
@@ -1018,6 +1065,7 @@ export class Conversation {
       this.reply(shortcut, true);
       return;
     }
+    this.answer?.abort();
     const answer = new AbortController();
     this.answer = answer;
     this.saidAhead = false;
@@ -1331,6 +1379,9 @@ export class Conversation {
       this.speakingTurn += 1;
       this.hush();
       this.closeAgent(true);
+      // The person has moved on: the rest of the answer isn't wanted, nor the work behind it.
+      this.answer?.abort();
+      this.answer = null;
       this.event({ kind: "interrupted", at: Date.now() });
       this.cut = this.queue.length ? { rest: [...this.queue], at: performance.now() } : null;
       this.queue = [];

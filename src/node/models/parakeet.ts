@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import type * as Ort from "onnxruntime-node";
@@ -164,7 +164,9 @@ const argmax = (a: Float32Array, from: number, to: number) => {
   return best - from;
 };
 
-async function load(dir: string, onnx: string): Promise<(pcm: Float32Array) => Promise<string>> {
+type Loaded = ((pcm: Float32Array) => Promise<string>) & { release: () => Promise<void> };
+
+async function load(dir: string, onnx: string): Promise<Loaded> {
   const ort = createRequire(import.meta.url)(onnx) as typeof Ort;
   const opts = { intraOpNumThreads: 4, interOpNumThreads: 1 };
   const [enc, dec, vocabText] = await Promise.all([
@@ -189,7 +191,7 @@ async function load(dir: string, onnx: string): Promise<(pcm: Float32Array) => P
     return new ort.Tensor("float32", new Float32Array(shape.reduce((a, b) => a * b, 1)), shape);
   };
 
-  return async (pcm) => {
+  const hear = async (pcm: Float32Array): Promise<string> => {
     const f = features(pcm);
     const out = await enc.run({
       audio_signal: new ort.Tensor("float32", f.data, [1, MELS, f.frames]),
@@ -231,6 +233,12 @@ async function load(dir: string, onnx: string): Promise<(pcm: Float32Array) => P
       .join("")
       .trim();
   };
+  return Object.assign(hear, {
+    release: async () => {
+      await enc.release();
+      await dec.release();
+    },
+  });
 }
 
 /**
@@ -241,7 +249,7 @@ async function load(dir: string, onnx: string): Promise<(pcm: Float32Array) => P
  */
 /** `onnx`: the ONNX runtime for Node, by name or path; the one installed beside this package by default. */
 export function parakeet(onnx = "onnxruntime-node"): HearingPart {
-  let loaded: Promise<(pcm: Float32Array) => Promise<string>> | null = null;
+  let loaded: Promise<Loaded> | null = null;
   const at = (dir: string) => path.join(dir, TURN_DIR);
   return {
     name: "parakeet-tdt-0.6b-v3",
@@ -253,6 +261,14 @@ export function parakeet(onnx = "onnxruntime-node"): HearingPart {
       return true;
     },
     bytes: 670_000_000,
+    remove: async ({ dir }) => {
+      await rm(at(dir), { recursive: true, force: true });
+    },
+    close: async () => {
+      const was = loaded;
+      loaded = null;
+      await (await was?.catch(() => null))?.release();
+    },
     ready: async ({ dir, fetching, signal }) => {
       const missing = [];
       for (const f of TURN_FILES) if (!(await has(path.join(at(dir), f.name)))) missing.push(f);

@@ -60,6 +60,7 @@ const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export function claudeCodeAgent(options: { cwd?: string } = {}): AgentChoice {
   const session = randomUUID();
   let started = false;
+  let queue: Promise<void> = Promise.resolve();
   const quoted = JSON.stringify(BY_VOICE);
   return {
     id: "claude",
@@ -75,22 +76,44 @@ export function claudeCodeAgent(options: { cwd?: string } = {}): AgentChoice {
     defaults: { model: "haiku", effort: "low" },
     agent: (line, turn) => ({
       async *[Symbol.asyncIterator]() {
-        const model = safe(turn.model);
-        const effort = safe(turn.effort);
-        const command = [
-          "claude -p",
-          started ? `--resume ${session}` : `--session-id ${session}`,
-          ...(model ? [`--model ${model}`] : []),
-          ...(effort ? [`--effort ${effort}`] : []),
-          `--append-system-prompt ${quoted}`,
-        ].join(" ");
-        for await (const chunk of commandAgent(command, options)(
-          line,
-          turn,
-        ) as AsyncIterable<string>) {
-          // Its session exists once it has answered: the next line goes on in it.
+        // One turn at a time in a session: Claude Code refuses a second run while one is on.
+        const before = queue;
+        let done: () => void = () => undefined;
+        queue = new Promise<void>((resolve) => (done = resolve));
+        try {
+          await before;
+          if (turn.signal.aborted) return;
+          const model = safe(turn.model);
+          const effort = safe(turn.effort);
+          const run = (go: string) =>
+            commandAgent(
+              [
+                "claude -p",
+                go,
+                ...(model ? [`--model ${model}`] : []),
+                ...(effort ? [`--effort ${effort}`] : []),
+                `--append-system-prompt ${quoted}`,
+              ].join(" "),
+              options,
+            )(line, turn) as AsyncIterable<string>;
+          // The session counts as begun once a run starts: one stopped mid-answer has made it,
+          // and naming it again would be refused as in use.
+          const resume = started;
           started = true;
-          yield chunk;
+          let first = true;
+          for await (const chunk of run(
+            resume ? `--resume ${session}` : `--session-id ${session}`,
+          )) {
+            // Stopped before Claude made the session at all: begin it now, rather than fail.
+            if (first && resume && /No conversation found/i.test(chunk)) {
+              for await (const again of run(`--session-id ${session}`)) yield again;
+              return;
+            }
+            first = false;
+            yield chunk;
+          }
+        } finally {
+          done();
         }
       },
     }),
@@ -103,7 +126,7 @@ async function codexModels(): Promise<AgentModel[]> {
     execFile(
       "codex",
       ["debug", "models"],
-      { timeout: 15_000, maxBuffer: 32 * 1024 * 1024 },
+      { shell: process.platform === "win32", timeout: 15_000, maxBuffer: 32 * 1024 * 1024 },
       (e, out) => {
         resolve(e ? "" : out);
       },
