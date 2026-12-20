@@ -964,7 +964,12 @@ export class Conversation {
   private async endTurn(): Promise<void> {
     const turn = ++this.turn;
     this.timing.begin();
-    this.timing.mark("quiet", this.lastLoud);
+    // The detector's word stands for 200 ms: the quiet began with the voice's last sound, not after that.
+    const voice = this.heardBy.lastVoice;
+    this.timing.mark(
+      "quiet",
+      this.lastLoud - voice < 250 ? Math.min(voice, this.lastLoud) : this.lastLoud,
+    );
     this.timing.mark("ended", performance.now());
     this.set({ phase: "working" });
     const early = this.early;

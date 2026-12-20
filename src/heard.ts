@@ -41,6 +41,11 @@ export class Heard {
     return this.voiced.filter((t) => t > now - 500).length >= 4;
   }
 
+  /** When a voice was last captured; 0 when none has been. */
+  get lastVoice(): number {
+    return this.last;
+  }
+
   /** A voice was captured within `ms` of now. */
   voiceWithin(now: number, ms: number): boolean {
     return now - this.last < ms;
