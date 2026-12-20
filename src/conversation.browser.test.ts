@@ -417,8 +417,15 @@ describe("talking over a reply", () => {
 });
 
 describe("ending a turn by its sound", () => {
-  /** How long after a line of tone the agent is asked, where the engine is `sure` the turn is over. */
-  async function closesAfter(sure: number | null): Promise<{ ms: number; asked: number[] }> {
+  /**
+   * How long after a line of tone the agent is asked, where the engine is `sure` the turn is over
+   * and hears it as `heard`; its captions as `caption`, the words so far.
+   */
+  async function closesAfter(
+    sure: number | null,
+    heard = "what are the risks here",
+    caption = heard,
+  ): Promise<{ ms: number; asked: number[] }> {
     const src = new AudioContext({ sampleRate: 48_000 });
     const dest = src.createMediaStreamDestination();
     const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
@@ -427,8 +434,8 @@ describe("ending a turn by its sound", () => {
     let line = 0;
     const conv = new Conversation({
       engine: {
-        hear: (pcm) =>
-          Promise.resolve(pcm.some((x) => Math.abs(x) > 1000) ? "what are the risks here" : ""),
+        hear: (pcm, { turn }) =>
+          Promise.resolve(pcm.some((x) => Math.abs(x) > 1000) ? (turn ? heard : caption) : ""),
         speak: () => Promise.resolve(quiet()),
         ...(sure === null
           ? {}
@@ -472,6 +479,12 @@ describe("ending a turn by its sound", () => {
     expect(ms).toBeLessThan(500);
     // Given the turn, and some of the microphone before it.
     expect(asked[0]).toBeGreaterThan(1000);
+  }, 20_000);
+
+  it("waits on a line heard ending mid-thought, however finished it sounds", async () => {
+    // Its captions lag: the last words are only in the turn's own hearing.
+    const { ms } = await closesAfter(0.95, "tell me more about the", "tell me more");
+    expect(ms).toBeGreaterThan(2000);
   }, 20_000);
 
   it("waits as for a line mid-thought where it surely sounds unfinished", async () => {

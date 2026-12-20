@@ -17,17 +17,22 @@ export const MID_MS = 1800;
  * can't tell. Without it, the pause decides, longer for a line that stops mid-thought ("tell me
  * more about…"). With it, a turn that sounds finished is over now, and one that surely sounds
  * unfinished is waited on as a line mid-thought is. A line ending on "about" is waited on
- * whatever it sounds like.
+ * whatever it sounds like, so one that sounds finished is over only once its words are all heard
+ * (`heardAll`): Smart Turn answers before they are, and "tell me more about the…" may sound
+ * finished (the testing kit, 2026-12-20). Until then, the pause decides.
  */
 export function turnWait({
   pauseMs,
   heard,
+  heardAll = false,
   sure,
   midMs = MID_MS,
   holdBelow = UNFINISHED,
 }: {
   pauseMs: number;
   heard: string;
+  /** Whether `heard` is the whole turn to its pause: its own hearing, not captions that lag. */
+  heardAll?: boolean;
   sure?: number | null | undefined;
   /** How much longer mid-thought is waited on. */
   midMs?: number;
@@ -36,6 +41,6 @@ export function turnWait({
 }): number {
   const mid = unfinished(heard);
   if (sure === undefined || sure === null) return mid ? pauseMs + midMs : pauseMs;
-  if (sure >= SURE && !mid) return 0;
+  if (sure >= SURE && !mid) return heardAll ? 0 : pauseMs;
   return mid || sure < holdBelow ? pauseMs + midMs : pauseMs;
 }

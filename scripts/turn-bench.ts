@@ -108,7 +108,13 @@ async function timed<T>(key: string, run: () => Promise<T>): Promise<{ value: T;
   return one;
 }
 
-type Method = { name: string; askMs: number | null; midMs?: number; holdBelow?: number };
+type Method = {
+  name: string;
+  askMs: number | null;
+  midMs?: number;
+  holdBelow?: number;
+  hearsFirst?: boolean;
+};
 type Result = { closedAt: number; heard: string; sure: number | null | undefined };
 
 async function play(clip: Clip, method: Method): Promise<Result> {
@@ -139,7 +145,7 @@ async function play(clip: Clip, method: Method): Promise<Result> {
   let sameSince = 0;
   let captioning = false;
   let lastCaption = 0;
-  let early: { at: number } | null = null;
+  let early: { at: number; done?: boolean } | null = null;
   let verdict: { at: number; sure: number | null | undefined } | null = null;
   const heardNow = (text: string, now: number) => {
     if (words(text).join(" ") !== words(lastHeard).join(" ")) sameSince = now;
@@ -190,13 +196,16 @@ async function play(clip: Clip, method: Method): Promise<Result> {
     } else if (!spoke) loudFor = 0;
     if (!spoke) continue;
     const upTo = captured;
-    if (now - lastLoud > 250 && early?.at !== lastLoud) {
-      const one = { at: lastLoud };
+    const verdictNow = verdict?.at === lastLoud ? verdict.sure : undefined;
+    const soundsFinished = method.hearsFirst === true && verdictNow != null && verdictNow >= 0.5;
+    if ((now - lastLoud > 250 || soundsFinished) && early?.at !== lastLoud) {
+      const one: { at: number; done?: boolean } = { at: lastLoud };
       early = one;
       const { value, ms: took } = await timed(`turn:${clip.id}:${String(upTo)}`, () =>
         sure.hear(sound.slice(0, upTo), at).catch(() => ""),
       );
       later(now + took, () => {
+        one.done = true;
         if (early === one && value) heardNow(value, now + took);
       });
     }
@@ -219,6 +228,8 @@ async function play(clip: Clip, method: Method): Promise<Result> {
     const wait = turnWait({
       pauseMs: PAUSE_MS,
       heard: lastHeard,
+      // Before 0.3.1 a finished sound closed the turn on the words heard so far.
+      heardAll: method.hearsFirst === true ? early?.at === lastLoud && early.done === true : true,
       ...(method.midMs !== undefined ? { midMs: method.midMs } : {}),
       ...(method.holdBelow !== undefined ? { holdBelow: method.holdBelow } : {}),
       sure: method.askMs === null ? null : verdict?.at === lastLoud ? verdict.sure : undefined,
@@ -249,10 +260,14 @@ async function play(clip: Clip, method: Method): Promise<Result> {
 }
 
 const methods: Method[] = [
-  { name: "pause (today)", askMs: null },
-  { name: "Smart Turn: unfinished waits 2.6 s", askMs: 80 },
-  { name: "Smart Turn: unfinished keeps today's rule", askMs: 80, holdBelow: 0 },
-  { name: "Smart Turn: waits 2.6 s only under 0.1", askMs: 80, holdBelow: 0.1 },
+  { name: "pause (before Smart Turn)", askMs: null },
+  { name: "Smart Turn, closing on the words so far (0.3.0)", askMs: 80, holdBelow: 0.1 },
+  {
+    name: "Smart Turn, closing once the turn is heard",
+    askMs: 80,
+    holdBelow: 0.1,
+    hearsFirst: true,
+  },
 ];
 const rows: Record<string, unknown>[] = [];
 for (const clip of clips) {
