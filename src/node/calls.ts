@@ -9,7 +9,7 @@ import type { VoiceEngine } from "./engine.ts";
 const OFF: EngineStatus = {
   on: false,
   progress: null,
-  parts: { hear: "none", hearTurn: "none", speak: "none", detect: "none" },
+  parts: { hear: "none", hearTurn: "none", speak: "none", detect: "none", endTurn: "none" },
   errors: {},
 };
 
@@ -42,6 +42,9 @@ export function engineCalls(voice: () => VoiceEngine | null) {
       if (!v) return { sure: null };
       return { sure: await v.listen(pcmFrom(pcm), { fresh: fresh === true }) };
     },
+    finished: async ({ ms }: { ms: number }) => ({
+      sure: (await voice()?.finished({ ms })) ?? null,
+    }),
     models: async (): Promise<Models | null> => (await voice()?.models()) ?? null,
     choose: async ({ role, name }: { role: Role; name: string | null }): Promise<Models | null> => {
       await voice()?.choose(role, name);

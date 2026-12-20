@@ -14,6 +14,7 @@ import { moonshine } from "./models/moonshine.ts";
 import { parakeet } from "./models/parakeet.ts";
 import { phonon } from "./models/phonon.ts";
 import { silero } from "./models/silero.ts";
+import { smartTurn } from "./models/smart-turn.ts";
 
 export type ServeOptions = {
   /** What answers each line. Says back what it heard when neither this nor `agents` is given. */
@@ -55,6 +56,7 @@ export function defaultEngine(options: { dir?: string } = {}): VoiceEngine {
     hearTurn: parakeet(),
     speak: phonon(),
     detect: silero(),
+    endTurn: smartTurn(),
     app: "voice-server",
   });
 }
@@ -65,6 +67,7 @@ const PAGE_CALLS = new Set([
   "warm",
   "hear",
   "listen",
+  "finished",
   "speak",
   "models",
   "choose",

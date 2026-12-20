@@ -20,14 +20,14 @@ export type EngineStatus = {
   errors: Partial<Record<Role, string>>;
 };
 
-/** The engine's four places for a part. `hearTurn` and `detect` may be empty. */
-export type Role = "hear" | "hearTurn" | "speak" | "detect";
+/** The engine's places for a part. `hearTurn`, `detect` and `endTurn` may be empty. */
+export type Role = "hear" | "hearTurn" | "speak" | "detect" | "endTurn";
 
 /** A role's parts, as a picker shows them. */
 export type RoleModels = {
   /** The chosen part's name; null for none, where the role may be empty. */
   chosen: string | null;
-  /** Whether it may be empty: the turn heard by `hear`, voices told by loudness. */
+  /** Whether it may be empty: the turn heard by `hear`, voices told by loudness, turns ended by a pause. */
   optional: boolean;
   /** The chosen part's state. */
   state: PartState;

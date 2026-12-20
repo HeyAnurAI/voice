@@ -11,6 +11,7 @@ export type EngineCall = <K extends keyof EngineWire>(
 export type EngineWire = {
   hear: { args: { pcm: string; turn?: boolean }; answer: { text: string } };
   listen: { args: { pcm: string; fresh?: boolean }; answer: { sure: number[] | null } };
+  finished: { args: { ms: number }; answer: { sure: number | null } };
   speak: { args: { text: string; voice?: string }; answer: { wav: string | null } };
   status: { args: Record<string, never>; answer: EngineStatus };
   models: { args: Record<string, never>; answer: Models | null };
@@ -44,6 +45,7 @@ export function remoteEngine(call: EngineCall): RemoteEngine {
       (await call("hear", { pcm: base64Of(pcm), ...(turn ? { turn: true } : {}) })).text,
     listen: async (pcm, { fresh }) =>
       (await call("listen", { pcm: base64Of(pcm), ...(fresh ? { fresh: true } : {}) })).sure,
+    finished: async ({ ms }) => (await call("finished", { ms })).sure,
     speak: async (text, { voice }) => {
       const { wav } = await call("speak", { text, ...(voice ? { voice } : {}) });
       return wav ? bytesOf(wav).buffer : null;

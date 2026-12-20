@@ -23,10 +23,10 @@ import {
   scrap,
   sentencesIn,
   spokenText,
-  unfinished,
   words,
 } from "./text.ts";
 import { replyOf } from "./answer.ts";
+import { MID_MS, turnWait } from "./turn-end.ts";
 
 export type Phase = "listening" | "working" | "speaking";
 
@@ -128,6 +128,12 @@ export type Engine = {
   listen?: (pcm: Int16Array, options: ListenOptions) => Promise<number[] | null>;
   /** The text as speech; null when it can't be said. */
   speak: (text: string, options: SpeakOptions) => Promise<ArrayBuffer | null>;
+  /**
+   * How sure it is (0 to 1) that the person has finished, by the sound of the open microphone
+   * given to `listen`; null when it can't tell. Without it, a pause's length decides when a
+   * turn is over.
+   */
+  finished?: (options: FinishedOptions) => Promise<number | null>;
 };
 
 export type HearOptions = {
@@ -137,6 +143,10 @@ export type HearOptions = {
 export type ListenOptions = {
   /** The microphone was just opened: nothing heard before belongs with this. */
   fresh?: boolean;
+};
+export type FinishedOptions = {
+  /** How much of the open microphone, to now, is the turn, in milliseconds. */
+  ms: number;
 };
 export type SpeakOptions = {
   /** Which of the engine's voices, by name; its own first choice when left out. */
@@ -257,8 +267,10 @@ const DUCKED = 0.3;
 const CHIME = 0.045;
 /** How long after a reply is talked over its rest is still said, if nothing real followed. */
 const RESUME_MS = 8000;
-/** How much longer a line that stops mid-thought is waited on. */
-const MID_MS = 1800;
+/** How soon after the sound drops the engine is asked whether the turn sounds finished. */
+const ASK_MS = 80;
+/** How much of the microphone before the turn began goes with it when asking. */
+const BEFORE_MS = 1500;
 const TICK_MS = 40;
 
 export class Conversation {
@@ -296,6 +308,8 @@ export class Conversation {
   private lastHeard = "";
   /** The turn heard ahead, from the moment the sound dropped (`at`, the last loud moment it follows). */
   private early: { at: number; heard: Promise<string> } | null = null;
+  /** Whether the turn sounds finished, asked once the sound dropped (`at`); `sure` comes later. */
+  private verdict: { at: number; sure?: number | null } | null = null;
   /** Since when the words heard have been the same, the loudest the turn has been, and when it began. */
   private sameSince = 0;
   private peak = 0;
@@ -667,6 +681,7 @@ export class Conversation {
     this.chunks = [];
     this.spoke = false;
     this.early = null;
+    this.verdict = null;
   }
 
   /**
@@ -919,12 +934,27 @@ export class Conversation {
         this.set({ caption: text, settled: text.length });
       });
     }
-    // The turn ends at a pause in the sound; or when the words have stopped changing, which holds
-    // in a noisy room where the sound never drops; or after half a minute, whatever is heard.
+    // Whether they've finished, by the sound of it: the voice falls at the end of a question and
+    // hangs mid-thought. Asked once the sound drops; the pause decides until it answers.
+    const finished = this.o.engine.finished;
+    if (finished && now - this.lastLoud > ASK_MS && this.verdict?.at !== this.lastLoud) {
+      const verdict: { at: number; sure?: number | null } = { at: this.lastLoud };
+      this.verdict = verdict;
+      void finished({ ms: now - this.spokeAt + BEFORE_MS })
+        .catch(() => null)
+        .then((sure) => {
+          verdict.sure = sure;
+        });
+    }
+    // The turn ends at a pause in the sound, at once where it sounds finished, later mid-thought
+    // ("tell me more about…"); or when the words have stopped changing, which holds in a noisy
+    // room where the sound never drops; or after half a minute, whatever is heard.
     const still = this.lastHeard !== "" && now - this.sameSince > STILL_MS;
-    // Mid-thought ("tell me more about…"), a pause is a breath: it is given longer to go on.
-    const pause = this.o.turnTaking?.pauseMs ?? PAUSE_MS;
-    const wait = unfinished(this.lastHeard) ? pause + MID_MS : pause;
+    const wait = turnWait({
+      pauseMs: this.o.turnTaking?.pauseMs ?? PAUSE_MS,
+      heard: this.lastHeard,
+      sure: this.verdict?.at === this.lastLoud ? this.verdict.sure : undefined,
+    });
     if (
       now - this.lastLoud > wait ||
       (still && now - this.lastLoud > wait) ||
@@ -969,6 +999,7 @@ export class Conversation {
     this.set({ phase: "working" });
     const early = this.early;
     this.early = null;
+    this.verdict = null;
     let line = early && early.at === this.lastLoud ? await early.heard : await this.hear(true);
     // "Thank you." out of a murmur: the other hearing is asked, and no words there is nothing said.
     if (madeUp(line) && !said(this.lastHeard).length && !said(await this.hear()).length) line = "";
