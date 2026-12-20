@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { preferApple } from "./apple.ts";
-import type { HearingPart } from "./parts.ts";
+import type { HearingPart } from "../parts.ts";
 
 /** A stand-in for the apple-hear program: ready or not, and hearing every sound as `heard`. */
 async function fake(ready: boolean, heard = "zoom in") {

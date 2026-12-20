@@ -1,8 +1,16 @@
 import path from "node:path";
-import { fetchTo, has } from "./fetch-to.ts";
+import { fetchTo, has } from "../fetch-to.ts";
 import { loadHearer, type Hearer } from "./moonshine-model.ts";
-import type { HearingPart } from "./parts.ts";
-import { HEAR_FILES, HEAR_FROM } from "./files.ts";
+import type { HearingPart } from "../parts.ts";
+
+/** Moonshine base, 8-bit: its two models and its tokenizer. */
+const HEAR_FILES = [
+  "onnx/encoder_model_quantized.onnx",
+  "onnx/decoder_model_merged_quantized.onnx",
+  "tokenizer.json",
+  "tokenizer_config.json",
+] as const;
+const HEAR_FROM = "https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/main/";
 
 /**
  * Moonshine base (63 MB, MIT), on the ONNX runtime the app already has. It
@@ -11,7 +19,8 @@ import { HEAR_FILES, HEAR_FROM } from "./files.ts";
 /** Moonshine's folder in the voice folder. */
 export const MOONSHINE_DIR = "moonshine-base";
 
-export function moonshine(onnx: string): HearingPart {
+/** `onnx`: the ONNX runtime for Node, by name or path; the one installed beside this package by default. */
+export function moonshine(onnx = "onnxruntime-node"): HearingPart {
   let loaded: Promise<Hearer> | null = null;
   const at = (dir: string) => path.join(dir, MOONSHINE_DIR);
   return {

@@ -1,26 +1,26 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 import type * as Ort from "onnxruntime-node";
-import { fetchTo, has } from "./fetch-to.ts";
-import type { DetectingPart, Listener } from "./parts.ts";
-import { SPEECH_FILE, SPEECH_FROM, SPEECH_SHA256 } from "./files.ts";
+import { fetchTo, has } from "../fetch-to.ts";
+import type { DetectingPart, Listener } from "../parts.ts";
+
+/** Silero VAD: whether sound is a person's voice (speech.ts). */
+const SPEECH_FILE = "model.onnx";
+const SPEECH_FROM = "https://huggingface.co/onnx-community/silero-vad/resolve/main/onnx/";
+const SPEECH_SHA256 = "a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808";
 
 const RATE = 16_000;
 /** Silero hears 32 ms at a time, with the 4 ms before it. */
 const FRAME = 512;
 const BEFORE = 64;
-/** How sure it must be that a frame is a voice. */
-export const VOICED = 0.5;
-
-/** Enough voice to be a word: about an eighth of a second of it. "Yes" and "stop" pass. */
-export const hasSpeech = (sure: readonly number[]) => sure.filter((p) => p >= VOICED).length >= 4;
 
 /**
  * Silero VAD (2 MB, MIT), on the ONNX runtime the app already has: whether
  * sound is a person's voice, which loudness can't say. A door, a fan or the
  * murmur echo cancelling leaves is loud and not a voice.
  */
-export function silero(onnx: string): DetectingPart {
+/** `onnx`: the ONNX runtime for Node, by name or path; the one installed beside this package by default. */
+export function silero(onnx = "onnxruntime-node"): DetectingPart {
   let session: Promise<Ort.InferenceSession> | null = null;
   const at = (dir: string) => path.join(dir, "silero-vad", SPEECH_FILE);
   return {

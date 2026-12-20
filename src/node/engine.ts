@@ -1,9 +1,9 @@
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
 import { bytesIn } from "./fetch-to.ts";
 import type { HearingPart, SpeakingPart } from "./parts.ts";
-import type { DetectingPart, Listener } from "./parts.ts";
-import { hasSpeech } from "./silero.ts";
+import { hasSpeech, type DetectingPart, type Listener } from "./parts.ts";
 
 export type VoicePart = "ready" | "getting" | "none";
 /** `turn` is the surer model a turn is acted on: until it is here, the quick one hears turns too. */
@@ -19,9 +19,31 @@ const USERS = ".on";
  * they are. Their files are fetched behind the app once it is switched on (`setOn`),
  * never in an installer. Which parts is the app's to say.
  */
+/**
+ * This computer's own place for an app's data, for the models: one folder for every app
+ * using this package, so a computer fetches them once.
+ */
+export function defaultVoiceDir(): string {
+  const home = homedir();
+  if (process.platform === "darwin")
+    return path.join(home, "Library", "Application Support", "heyanurai-voice");
+  if (process.platform === "win32")
+    return path.join(
+      process.env.LOCALAPPDATA ?? path.join(home, "AppData", "Local"),
+      "heyanurai-voice",
+    );
+  return path.join(
+    process.env.XDG_DATA_HOME ?? path.join(home, ".local", "share"),
+    "heyanurai-voice",
+  );
+}
+
 export type EngineOptions = {
-  /** Where the parts keep their files: apps sharing one fetch them once. */
-  dir: string;
+  /**
+   * Where the parts keep the files they fetch: apps sharing one fetch them once.
+   * `defaultVoiceDir()` when left out, which every app using this package shares.
+   */
+  dir?: string;
   /** Hears the words as they come: quick, for captions; and the turn too, until `hearTurn` is ready. */
   hear: HearingPart;
   /** Hears the turn that is acted on: slower and surer. `hear` does it all when left out. */
@@ -48,7 +70,7 @@ export class VoiceEngine {
   private readonly who: string;
 
   constructor(options: EngineOptions) {
-    this.dir = options.dir;
+    this.dir = options.dir ?? defaultVoiceDir();
     this.hearing = options.hear;
     this.turn = options.hearTurn ?? null;
     this.speaking = options.speak;

@@ -1,5 +1,5 @@
 // Hearing with macOS's own speech model (SpeechTranscriber, macOS 26+), for voice mode's
-// captions in place of Moonshine (hear-apple.ts). Nothing to download with the app; the
+// captions in place of Moonshine (apple.ts). Nothing to download with the app; the
 // system fetches its English model once, if it isn't on the Mac yet.
 //
 //   anur-hear --ready   exit 0 when it can hear here; "installing" on stdout while the model comes

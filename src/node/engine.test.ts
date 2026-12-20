@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { HearingPart, SpeakingPart } from "./parts.ts";
-import { VoiceEngine } from "./engine.ts";
+import { defaultVoiceDir, VoiceEngine } from "./engine.ts";
 
 const exists = (file: string) =>
   access(file).then(
@@ -143,5 +143,15 @@ describe("an engine with one part that hears", () => {
     expect(engine.status()).toEqual({ hear: "ready", speak: "ready", turn: "ready" });
     expect(await engine.hear(new Float32Array(16_000), { turn: true })).toBe("zoom in");
     expect(heard).toEqual([dir]);
+  });
+});
+
+describe("where the models are kept", () => {
+  it("is the computer's own place for app data, shared by every app, when none is given", () => {
+    const at = defaultVoiceDir();
+    expect(path.basename(at)).toBe("heyanurai-voice");
+    if (process.platform === "darwin") expect(at).toContain("Application Support");
+    const engine = new VoiceEngine({ hear: part("hear"), speak: part("speak") });
+    expect(engine.status().hear).toBe("none");
   });
 });

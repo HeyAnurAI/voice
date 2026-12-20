@@ -68,29 +68,27 @@ mind", "stop listening", "goodbye".
 ```ts
 import {
   VoiceEngine,
-  preferApple,
-  moonshine,
   parakeet,
   phonon,
+  preferApple,
+  moonshine,
   silero,
   serveStdio,
   MOONSHINE_DIR,
 } from "@heyanurai/voice/node";
 
-const onnx = "onnxruntime-node";
 const engine = new VoiceEngine({
-  dir: "/path/to/voice", // where the models are kept
-  hear: preferApple(appleHearProgram, moonshine(onnx), MOONSHINE_DIR),
-  hearTurn: parakeet(onnx), // surer, for the turn that is acted on; optional
+  hear: preferApple(appleHearProgram, moonshine(), MOONSHINE_DIR), // or just moonshine()
+  hearTurn: parakeet(), // surer, for the turn that is acted on; optional
   speak: phonon(),
-  detect: silero(onnx), // optional: loudness decides without it
+  detect: silero(), // optional: loudness decides without it
 });
-await engine.setOn(true); // fetches the models behind the app
+await engine.setOn(true); // fetches the models it doesn't have yet, behind the app
 
 serveStdio(engine); // or answer your page's calls with engineCalls(() => engine)
 ```
 
-`setOn(false)` stops a fetch and removes the files. `look()` says what is ready and how far
+The engine fetches the models itself, from their makers, each checked against its published hash; you never download anything by hand. They are kept in `defaultVoiceDir()`, this computer's own place for app data, shared by every app using this package (pass `dir` to keep them elsewhere). The parts load `onnxruntime-node`, installed beside this package (pass another runtime's name or path to the part). `setOn(false)` stops a fetch and removes the files. `look()` says what is ready and how far
 a download has come.
 
 ### Parts
@@ -110,9 +108,15 @@ Each model is a part with one shape, so any of them can be swapped for another: 
 
 The models are fetched from their makers at first use, never bundled; Parakeet's licence
 asks that NVIDIA be credited where it is used. `appleSpeech` needs `apple-hear`, built from
-`@heyanurai/voice/apple-hear.swift`.
+`@heyanurai/voice/apple-hear.swift` (`src/node/models/`).
 
 ## Tests
 
 `vitest run` for the rules and the engine; `pnpm test:browser` runs conversations in headless
 Chromium with a fake microphone.
+
+## Releasing
+
+Raise `version` in `package.json` in a commit on `main`, then `pnpm release`: it checks the
+tree is clean and up to date, runs the tests (browser ones too), builds, publishes to npm and
+tags the version. It needs `npm login` as a member of the `heyanurai` organization.

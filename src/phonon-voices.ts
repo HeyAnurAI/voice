@@ -3,9 +3,9 @@
  * gave them, each with a word or two on how it sounds (ours, from their notes). A
  * voice's file is fetched the first time it speaks.
  */
-export type VoiceChoice = { name: string; accent: "American" | "British"; sounds: string };
+export type PhononVoice = { name: string; accent: "American" | "British"; sounds: string };
 
-export const VOICES: readonly VoiceChoice[] = [
+export const PHONON_VOICES: readonly PhononVoice[] = [
   { name: "Harper", accent: "American", sounds: "Confident, friendly" },
   { name: "Zoey", accent: "American", sounds: "Playful, upbeat" },
   { name: "Juniper", accent: "American", sounds: "Cheerful, personable" },
@@ -33,8 +33,8 @@ export const VOICES: readonly VoiceChoice[] = [
   { name: "Teddy", accent: "British", sounds: "Quick, firm" },
 ];
 
-export const DEFAULT_VOICE = "Harper";
+export const DEFAULT_PHONON_VOICE = "Harper";
 
-/** A name there is a voice for; anything else is the default. */
-export const voiceNamed = (name: string | null | undefined): string =>
-  VOICES.some((v) => v.name === name) ? (name as string) : DEFAULT_VOICE;
+/** A name Phonon has a voice for; anything else is its default. */
+export const phononVoice = (name: string | null | undefined): string =>
+  PHONON_VOICES.some((v) => v.name === name) ? (name as string) : DEFAULT_PHONON_VOICE;

@@ -33,4 +33,9 @@ export {
   spokenText,
   unfinished,
 } from "./text.ts";
-export { VOICES, DEFAULT_VOICE, voiceNamed, type VoiceChoice } from "./voices.ts";
+export {
+  PHONON_VOICES,
+  DEFAULT_PHONON_VOICE,
+  phononVoice,
+  type PhononVoice,
+} from "./phonon-voices.ts";

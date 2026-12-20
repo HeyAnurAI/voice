@@ -4,6 +4,7 @@
  */
 export {
   VoiceEngine,
+  defaultVoiceDir,
   type EngineOptions,
   type VoicePart,
   type VoiceStatus,
@@ -22,8 +23,9 @@ export type {
 export { engineCalls, pcmFrom } from "./calls.ts";
 export { serveStdio } from "./stdio.ts";
 export { fetchTo, has, bytesIn } from "./fetch-to.ts";
-export { silero, hasSpeech, VOICED } from "./silero.ts";
-export { moonshine, MOONSHINE_DIR } from "./moonshine.ts";
-export { parakeet } from "./parakeet.ts";
-export { phonon } from "./phonon.ts";
-export { appleSpeech, preferApple } from "./apple.ts";
+export { hasSpeech, VOICED } from "./parts.ts";
+export { silero } from "./models/silero.ts";
+export { moonshine, MOONSHINE_DIR } from "./models/moonshine.ts";
+export { parakeet } from "./models/parakeet.ts";
+export { phonon } from "./models/phonon.ts";
+export { appleSpeech, preferApple } from "./models/apple.ts";

@@ -1,7 +1,6 @@
 {
   "name": "@heyanurai/voice",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "description": "Voice conversations on your own computer: a turn-taking loop for the browser, and swappable hearing, speaking and voice-detection models that run in Node.",
   "license": "Apache-2.0",
@@ -10,20 +9,45 @@
   "engines": {
     "node": ">=22"
   },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "default": "./dist/node/index.js"
+    },
+    "./tap.worklet.js": "./dist/tap.worklet.js",
+    "./apple-hear.swift": "./dist/node/models/apple-hear.swift"
+  },
   "scripts": {
+    "build": "node scripts/build.mjs",
     "typecheck": "tsc",
     "test": "tsc && vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "release": "node scripts/release.mjs",
+    "prepublishOnly": "pnpm build"
   },
-  "exports": {
-    ".": "./src/index.ts",
-    "./node": "./src/node/index.ts",
-    "./tap.worklet.js": "./src/tap.worklet.js",
-    "./apple-hear.swift": "./src/node/apple-hear.swift"
+  "publishConfig": {
+    "access": "public"
   },
   "dependencies": {
     "@huggingface/tokenizers": "0.2.0"
+  },
+  "peerDependencies": {
+    "onnxruntime-node": ">=1.20"
+  },
+  "peerDependenciesMeta": {
+    "onnxruntime-node": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/node": "26.6.12",

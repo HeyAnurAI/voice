@@ -2,7 +2,7 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import type { HearingPart } from "./parts.ts";
+import type { HearingPart } from "../parts.ts";
 
 /**
  * macOS's own speech model (SpeechTranscriber, macOS 26+), through `anur-hear`

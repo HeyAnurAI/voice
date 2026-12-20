@@ -40,6 +40,12 @@ export type SpeakingPart = {
   speak: (text: string, context: SpeakContext) => Promise<void>;
 };
 
+/** How sure a detector must be that a frame is a voice. */
+export const VOICED = 0.5;
+
+/** Enough voice to be a word: about an eighth of a second of it. "Yes" and "stop" pass. */
+export const hasSpeech = (sure: readonly number[]) => sure.filter((p) => p >= VOICED).length >= 4;
+
 /** How sure each 32 ms is a voice (0 to 1), for sound that follows what it was last given. */
 export type Listener = (pcm: Float32Array) => Promise<number[]>;
 

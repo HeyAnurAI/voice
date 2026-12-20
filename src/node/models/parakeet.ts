@@ -2,10 +2,28 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import type * as Ort from "onnxruntime-node";
-import { fetchTo, has } from "./fetch-to.ts";
+import { fetchTo, has } from "../fetch-to.ts";
 import { spoken } from "./moonshine.ts";
-import type { HearingPart } from "./parts.ts";
-import { TURN_DIR, TURN_FILES, TURN_FROM } from "./files.ts";
+import type { HearingPart } from "../parts.ts";
+
+/** Parakeet TDT 0.6B v3, 8-bit: the model a turn is acted on (hear-parakeet.ts), at one revision, each file checked. */
+const TURN_DIR = "parakeet-tdt-0.6b-v3";
+const TURN_FILES = [
+  {
+    name: "encoder-model.int8.onnx",
+    sha256: "6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09",
+  },
+  {
+    name: "decoder_joint-model.int8.onnx",
+    sha256: "eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70",
+  },
+  {
+    name: "vocab.txt",
+    sha256: "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+  },
+] as const;
+const TURN_FROM =
+  "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/36f28a2de19134f6ff12d6fe9da639041b92ae7f/";
 
 const RATE = 16_000;
 const N_FFT = 512;
@@ -221,7 +239,8 @@ async function load(dir: string, onnx: string): Promise<(pcm: Float32Array) => P
  * (2026-12-15): as right or better where they differed ("meant", "timeline", "under
  * load"), and a turn in about 0.15 s where Whisper took 2.4 s on the same Mac.
  */
-export function parakeet(onnx: string): HearingPart {
+/** `onnx`: the ONNX runtime for Node, by name or path; the one installed beside this package by default. */
+export function parakeet(onnx = "onnxruntime-node"): HearingPart {
   let loaded: Promise<(pcm: Float32Array) => Promise<string>> | null = null;
   const at = (dir: string) => path.join(dir, TURN_DIR);
   return {
