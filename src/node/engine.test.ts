@@ -1,5 +1,5 @@
 import { mkdtempSync } from "node:fs";
-import { access, mkdir, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -22,6 +22,9 @@ function part(name: string): HearingPart & SpeakingPart {
     },
     hear: () => Promise.resolve(""),
     speak: () => Promise.resolve(),
+    remove: async ({ dir }) => {
+      await rm(path.join(dir, name), { recursive: true, force: true });
+    },
   };
 }
 
@@ -231,5 +234,67 @@ describe("choosing models", () => {
     const voiced = { ...part("voiced"), voices: [{ name: "Harper", about: "American" }] };
     const engine = new VoiceEngine({ dir: dirOf(), hear: part("quick"), speak: voiced });
     expect(engine.voices()).toEqual([{ name: "Harper", about: "American" }]);
+  });
+});
+
+describe("switching voice off", () => {
+  const dirOf = () => path.join(mkdtempSync(path.join(tmpdir(), "anur-voice-")), "voice");
+
+  it("removes only what the parts fetched, never anything else in the folder", async () => {
+    const dir = dirOf();
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, "yours.txt"), "not the engine's");
+    const { remove: _, ...kept } = part("kept");
+    const engine = new VoiceEngine({ dir, hear: part("hear"), speak: kept });
+    await engine.setOn(true);
+    await engine.fetchBehind();
+    await engine.setOn(false);
+    expect(await readFile(path.join(dir, "yours.txt"), "utf8")).toBe("not the engine's");
+    expect(await exists(path.join(dir, "hear", "model.onnx"))).toBe(false);
+    // A part that can't say what it fetched keeps its files.
+    expect(await exists(path.join(dir, "kept", "model.onnx"))).toBe(true);
+  });
+
+  it("lets go of every part, and drops this run's own note", async () => {
+    const dir = dirOf();
+    let closed = 0;
+    const closing = { ...part("hear"), close: () => Promise.resolve(void closed++) };
+    const one = new VoiceEngine({ dir, hear: closing, speak: part("speak") });
+    const two = new VoiceEngine({ dir, hear: part("hear"), speak: part("speak") });
+    await one.setOn(true);
+    await one.fetchBehind();
+    await two.setOn(true);
+    await two.fetchBehind();
+    await one.setOn(false);
+    expect(closed).toBe(1);
+    // Same process, so the same unnamed note: the files go only when that note does. Two
+    // processes get a note each, which this can't show in one; the note is per process.
+    expect(await exists(path.join(dir, ".on", `run-${String(process.pid)}`))).toBe(false);
+  });
+
+  it("stops a part's download when it is switched away from", async () => {
+    let aborted = false;
+    const slow: HearingPart = {
+      ...part("slow"),
+      ready: ({ signal, fetching }) =>
+        new Promise<void>((_, fail) => {
+          fetching();
+          signal?.addEventListener("abort", () => {
+            aborted = true;
+            fail(new Error("stopped"));
+          });
+        }),
+    };
+    const engine = new VoiceEngine({
+      dir: dirOf(),
+      hear: slow,
+      speak: part("speak"),
+      choices: { hear: [part("quick")] },
+    });
+    await engine.setOn(true);
+    await new Promise((r) => setTimeout(r, 10));
+    await engine.choose("hear", "quick");
+    await new Promise((r) => setTimeout(r, 10));
+    expect(aborted).toBe(true);
   });
 });

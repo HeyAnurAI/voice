@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { remoteEngine, type EngineCall } from "./remote.ts";
+import { remoteAgent, remoteEngine, type EngineCall } from "./remote.ts";
 
 describe("an engine reached by calls", () => {
   it("sends sound as base64 PCM and gives back what was heard", async () => {
@@ -23,5 +23,27 @@ describe("an engine reached by calls", () => {
   it("gives no sound when the engine couldn't say it", async () => {
     const engine = remoteEngine(() => Promise.resolve({ wav: null }));
     expect(await engine.speak("Hi.", {})).toBeNull();
+  });
+});
+
+describe("an agent reached at a URL", () => {
+  it("ends its request when reading stops early, so the server can stop the work", async () => {
+    const { createServer } = await import("node:http");
+    let closed = false;
+    const server = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "application/x-ndjson" });
+      res.write(`${JSON.stringify({ kind: "text", text: "First. " })}\n`);
+      res.on("close", () => {
+        closed = true;
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const { port } = server.address() as { port: number };
+    const agent = remoteAgent(`http://127.0.0.1:${String(port)}/agent`);
+    const answer = agent("hi", { signal: new AbortController().signal }) as AsyncIterable<unknown>;
+    for await (const _ of answer) break;
+    for (let i = 0; i < 50 && !closed; i++) await new Promise((r) => setTimeout(r, 20));
+    server.close();
+    expect(closed).toBe(true);
   });
 });

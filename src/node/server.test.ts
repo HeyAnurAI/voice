@@ -33,14 +33,21 @@ afterEach(async () => {
   await open?.close();
   open = null;
 });
+/** Where the server is, without its key. */
+const base = (s: VoiceServer) => s.url.slice(0, s.url.indexOf("?"));
 const start = async (agent?: Agent) => {
   open = await serve({ engine: engine(), port: 0, ...(agent ? { agent } : {}) });
-  return open.url;
+  return base(open);
 };
+/** A call with this run's key, as the page's cookie gives it; `key: ""` sends none. */
 const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
   fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json", ...headers },
+    headers: {
+      "content-type": "application/json",
+      ...(open && headers["x-voice-key"] === undefined ? { "x-voice-key": open.key } : {}),
+      ...headers,
+    },
     body: JSON.stringify(body),
   });
 /** A request with a Host header of its own, which fetch won't send. */
@@ -59,7 +66,13 @@ const until = async (ok: () => boolean) => {
 describe("the server", () => {
   it("gives the talk page and the engine's calls", async () => {
     const url = await start();
-    const page = await fetch(url);
+    // The printed address: its key becomes the page's cookie, and leaves the address.
+    const opened = await fetch(open?.url ?? "", { redirect: "manual" });
+    expect(opened.status).toBe(303);
+    expect(opened.headers.get("location")).toBe("/");
+    const cookie = (opened.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    expect(opened.headers.get("set-cookie")).toContain("HttpOnly; SameSite=Strict");
+    const page = await fetch(url, { headers: { cookie } });
     expect(page.status).toBe(200);
     expect(await page.text()).toContain('src="/lib/talk/talk.js"');
     let now = { hear: "" };
@@ -114,6 +127,7 @@ describe("the server", () => {
     const ask = new AbortController();
     const res = await fetch(`${url}agent`, {
       method: "POST",
+      headers: { "x-voice-key": open?.key ?? "" },
       body: JSON.stringify({ line: "a long job" }),
       signal: ask.signal,
     });
@@ -131,7 +145,7 @@ describe("the server", () => {
     );
     expect((await post(`${url}engine/status`, {}, { origin: url.slice(0, -1) })).status).toBe(200);
     expect(await raw(url, "/", "evil.example")).toBe(403);
-    expect(await raw(url, "/", `localhost:${new URL(url).port}`)).toBe(200);
+    expect(await raw(url, "/", `localhost:${new URL(url).port}`)).toBe(401);
     expect((await post(`${url}engine/set`, { on: false })).status).toBe(404);
     expect((await post(`${url}agent`, {})).status).toBe(400);
   });
@@ -155,7 +169,7 @@ describe("choosing on the talk page", () => {
         { id: "b", label: "B", agent: () => "From B." },
       ],
     });
-    const url = open.url;
+    const url = base(open);
     expect(await (await post(`${url}agents`, {})).json()).toEqual({
       agents: [
         { id: "a", label: "A", about: "first", models: [], efforts: [] },
@@ -210,7 +224,7 @@ describe("an agent's model and effort", () => {
 
   it("begins with its defaults, takes a pick from its lists, and gives it with each line", async () => {
     open = await serve({ engine: engine(), port: 0, agents: [tuned] });
-    const url = open.url;
+    const url = base(open);
     const list = (await (await post(`${url}agents`, {})).json()) as {
       agents: { model?: string; effort?: string; models: { name: string; efforts: string[] }[] }[];
     };
@@ -238,11 +252,41 @@ describe("an agent's model and effort", () => {
 
   it("refuses a model or effort the agent doesn't offer", async () => {
     open = await serve({ engine: engine(), port: 0, agents: [tuned] });
-    const url = open.url;
+    const url = base(open);
     const model = await post(`${url}agents/choose`, { id: "t", model: "quick; rm -rf ~" });
     expect(model.status).toBe(400);
     const effort = await post(`${url}agents/choose`, { id: "t", effort: "max" });
     expect(effort.status).toBe(400);
     expect(await effort.text()).toContain("takes no effort max");
+  });
+});
+
+describe("the server's key", () => {
+  it("refuses a call without this run's key, or with another, from any program on this computer", async () => {
+    const url = await start(() => "Ran.");
+    expect((await post(`${url}agent`, { line: "hi" }, { "x-voice-key": "" })).status).toBe(401);
+    expect((await post(`${url}agent`, { line: "hi" }, { "x-voice-key": "guess" })).status).toBe(
+      401,
+    );
+    expect(
+      (await post(`${url}engine/status`, {}, { cookie: "voice-key=guess", "x-voice-key": "" }))
+        .status,
+    ).toBe(401);
+    expect((await fetch(url)).status).toBe(401);
+    expect(await (await post(`${url}agent`, { line: "hi" })).text()).toContain("Ran.");
+    // The package's own files need no key: they are on npm.
+    expect((await fetch(`${url}lib/talk/index.html`)).status).toBe(200);
+  });
+
+  it("works on a network address, from a page there", async () => {
+    open = await serve({ engine: engine(), port: 0, host: "0.0.0.0", agent: () => "Ran." });
+    const port = new URL(open.url).port;
+    const res = await fetch(`http://127.0.0.1:${port}/agent`, {
+      method: "POST",
+      headers: { "x-voice-key": open.key, origin: `http://127.0.0.1:${port}` },
+      body: JSON.stringify({ line: "hi" }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("Ran.");
   });
 });

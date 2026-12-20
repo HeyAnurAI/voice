@@ -1,16 +1,31 @@
 import path from "node:path";
+import { rm } from "node:fs/promises";
 import { fetchTo, has } from "../fetch-to.ts";
 import { loadHearer, type Hearer } from "./moonshine-model.ts";
 import type { HearingPart } from "../parts.ts";
 
 /** Moonshine base, 8-bit: its two models and its tokenizer. */
+/** Moonshine's files at one revision, each checked against what its makers published there. */
 const HEAR_FILES = [
-  "onnx/encoder_model_quantized.onnx",
-  "onnx/decoder_model_merged_quantized.onnx",
-  "tokenizer.json",
-  "tokenizer_config.json",
+  {
+    name: "onnx/encoder_model_quantized.onnx",
+    sha256: "1dd9ab0a7f987113d30affcba5a068d11c8f90fa0223caa3e491ade431ad9751",
+  },
+  {
+    name: "onnx/decoder_model_merged_quantized.onnx",
+    sha256: "cc9f3cd6698a369c6008b41aa60aa3fb3322e7f03c9bdf19d8e6b7200afca4f3",
+  },
+  {
+    name: "tokenizer.json",
+    sha256: "7b913404bdd039af4756783218af4440bc07fb7d6d8258d677e34f95b3ec416f",
+  },
+  {
+    name: "tokenizer_config.json",
+    sha256: "edaee394565d428ea98a663ae7209cdcfeefc5585c42d7a570ff7c986df2cd15",
+  },
 ] as const;
-const HEAR_FROM = "https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/main/";
+const HEAR_FROM =
+  "https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad/";
 
 /**
  * Moonshine base (63 MB, MIT), on the ONNX runtime the app already has. It
@@ -29,16 +44,24 @@ export function moonshine(onnx = "onnxruntime-node"): HearingPart {
     about: "Quick, for captions",
     licence: "MIT",
     has: async ({ dir }) => {
-      for (const f of HEAR_FILES) if (!(await has(path.join(at(dir), f)))) return false;
+      for (const f of HEAR_FILES) if (!(await has(path.join(at(dir), f.name)))) return false;
       return true;
     },
     bytes: 63_000_000,
+    remove: async ({ dir }) => {
+      await rm(at(dir), { recursive: true, force: true });
+    },
+    close: async () => {
+      const was = loaded;
+      loaded = null;
+      await (await was?.catch(() => null))?.release();
+    },
     ready: async ({ dir, fetching, signal }) => {
-      const missing: string[] = [];
-      for (const f of HEAR_FILES) if (!(await has(path.join(at(dir), f)))) missing.push(f);
+      const missing = [];
+      for (const f of HEAR_FILES) if (!(await has(path.join(at(dir), f.name)))) missing.push(f);
       if (missing.length) fetching();
       for (const f of missing)
-        await fetchTo(HEAR_FROM + f, path.join(at(dir), f), undefined, signal);
+        await fetchTo(HEAR_FROM + f.name, path.join(at(dir), f.name), f.sha256, signal);
     },
     warm: async ({ dir }) => {
       loaded ??= loadHearer(at(dir), onnx);

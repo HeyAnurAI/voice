@@ -5,7 +5,7 @@ import { Tokenizer } from "@huggingface/tokenizers";
 import type * as Ort from "onnxruntime-node";
 
 /** What was said, from sound at 16 kHz, one channel. */
-export type Hearer = (pcm: Float32Array) => Promise<string>;
+export type Hearer = ((pcm: Float32Array) => Promise<string>) & { release: () => Promise<void> };
 
 const START = 1;
 const END = 2;
@@ -38,7 +38,7 @@ export async function loadHearer(dir: string, onnx: string): Promise<Hearer> {
   const input = enc.inputNames[0] ?? "input_values";
   const output = enc.outputNames[0] ?? "last_hidden_state";
 
-  return async (pcm) => {
+  const hear = async (pcm: Float32Array): Promise<string> => {
     if (pcm.length < 1600) return "";
     const heard = (await enc.run({ [input]: new ort.Tensor("float32", pcm, [1, pcm.length]) }))[
       output
@@ -78,4 +78,10 @@ export async function loadHearer(dir: string, onnx: string): Promise<Hearer> {
     }
     return tokenizer.decode(ids.slice(1), { skip_special_tokens: true }).trim();
   };
+  return Object.assign(hear, {
+    release: async () => {
+      await enc.release();
+      await dec.release();
+    },
+  });
 }

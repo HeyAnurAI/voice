@@ -11,6 +11,13 @@ export const has = (file: string) =>
     () => false,
   );
 
+/** How long a fetch may go without a byte before it is given up on. */
+let STALL_MS = 60_000;
+/** For tests: how long a stall is. */
+export function setStallForTests(ms: number): void {
+  STALL_MS = ms;
+}
+
 /** A file fetched whole before it takes its name; with `sha256`, only if it is the file its makers published. */
 export async function fetchTo(
   url: string,
@@ -18,20 +25,41 @@ export async function fetchTo(
   sha256?: string,
   signal?: AbortSignal,
 ): Promise<void> {
-  const res = await fetch(url, signal ? { signal } : {});
-  if (!res.ok || !res.body) throw new Error(`${url}: ${String(res.status)}`);
-  await mkdir(path.dirname(file), { recursive: true });
+  // A fetch that stops coming for a while is given up on, to be tried again; not waited on forever.
+  const stalled = new AbortController();
+  let idle = setTimeout(() => {
+    stalled.abort(new Error(`${url} stopped coming.`));
+  }, STALL_MS);
+  const nudge = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => {
+      stalled.abort(new Error(`${url} stopped coming.`));
+    }, STALL_MS);
+  };
+  const stop = signal ? AbortSignal.any([signal, stalled.signal]) : stalled.signal;
   // Its own name while it comes: another app on this computer may be fetching the same file.
   const part = `${file}.${String(process.pid)}-${Math.random().toString(36).slice(2, 8)}.part`;
-  const hash = createHash("sha256");
-  const body = Readable.fromWeb(res.body as never);
-  body.on("data", (chunk: Buffer) => hash.update(chunk));
-  await pipeline(body, createWriteStream(part), signal ? { signal } : {});
-  if (sha256 && hash.digest("hex") !== sha256) {
+  try {
+    const res = await fetch(url, { signal: stop });
+    if (!res.ok || !res.body) throw new Error(`${url}: ${String(res.status)}`);
+    await mkdir(path.dirname(file), { recursive: true });
+    const hash = createHash("sha256");
+    const body = Readable.fromWeb(res.body as never);
+    body.on("data", (chunk: Buffer) => {
+      hash.update(chunk);
+      nudge();
+    });
+    await pipeline(body, createWriteStream(part), { signal: stop });
+    if (sha256 && hash.digest("hex") !== sha256)
+      throw new Error(`${url} isn't the file its makers published.`);
+    await rename(part, file);
+  } catch (e) {
+    // Stopped, failed or wrong: what came of it goes, so tries never pile up.
     await rm(part, { force: true });
-    throw new Error(`${url} isn't the file its makers published.`);
+    throw e;
+  } finally {
+    clearTimeout(idle);
   }
-  await rename(part, file);
 }
 
 /** The bytes under a folder, half-fetched files too; links aren't followed. Zero when it isn't there. */

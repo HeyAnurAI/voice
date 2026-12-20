@@ -78,17 +78,23 @@ export function remoteAgent(url: string | URL): Agent {
       if (!res.ok || !res.body) throw new Error(`The agent answered ${String(res.status)}.`);
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let rest = "";
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        rest += value;
-        for (let at = rest.indexOf("\n"); at >= 0; at = rest.indexOf("\n")) {
-          const one = rest.slice(0, at).trim();
-          rest = rest.slice(at + 1);
-          if (one) yield JSON.parse(one) as ReplyEvent;
+      // However reading ends, the request does: its connection is freed, and the server stops
+      // the agent's work.
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          rest += value;
+          for (let at = rest.indexOf("\n"); at >= 0; at = rest.indexOf("\n")) {
+            const one = rest.slice(0, at).trim();
+            rest = rest.slice(at + 1);
+            if (one) yield JSON.parse(one) as ReplyEvent;
+          }
         }
+        if (rest.trim()) yield JSON.parse(rest) as ReplyEvent;
+      } finally {
+        await reader.cancel().catch(() => undefined);
       }
-      if (rest.trim()) yield JSON.parse(rest) as ReplyEvent;
     },
   });
 }

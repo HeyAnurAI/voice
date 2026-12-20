@@ -33,6 +33,10 @@ export type PartDetails = {
   licence?: string;
   /** Whether its files are here, without fetching them; unknown when left out. */
   has?: (context: PartContext) => Promise<boolean>;
+  /** Remove the files it fetched, and only those. Without it, they stay. */
+  remove?: (context: PartContext) => Promise<void>;
+  /** Let go of what it holds: loaded models, programs it started. It gets ready again when asked. */
+  close?: () => Promise<void>;
 };
 
 /** Hearing: sound in, words out. */

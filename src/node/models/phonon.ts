@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { chmod, mkdir, readFile, rm } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { fetchTo, has } from "../fetch-to.ts";
 import type { SpeakingPart } from "../parts.ts";
@@ -53,7 +53,7 @@ export function phonon(): SpeakingPart {
     return new Promise((resolve, reject) => {
       execFile(
         ptts(dir),
-        ["--lang", "en", "--quant", "q8", "--voice", voice, text, "-o", out],
+        ["--lang", "en", "--quant", "q8", "--voice", voice, "-o", out, "--", text],
         // Phonon keeps its model where this says, inside the app's own folder.
         {
           env: {
@@ -92,15 +92,28 @@ export function phonon(): SpeakingPart {
       language: "en",
     })),
     has: async ({ dir }) => (await has(ptts(dir))) && has(path.join(dir, "phonon")),
+    remove: async ({ dir }) => {
+      await rm(path.dirname(ptts(dir)), { recursive: true, force: true });
+      await rm(path.join(dir, "phonon"), { recursive: true, force: true });
+    },
     // The runner (9 MB), the model (65 MB) and a voice or two.
     bytes: 90_000_000,
     ready: async ({ dir, fetching, signal: stop }) => {
-      if (!build) throw new Error(`No Phonon runner for ${process.platform} on ${process.arch}.`);
+      // Not a fetch that failed: there is nothing to fetch here, now or on a retry.
+      if (!build)
+        throw Object.assign(
+          new Error(`Phonon has no runner for ${process.platform} on ${process.arch}.`),
+          { permanent: true },
+        );
       if (!(await has(ptts(dir)))) {
         fetching();
-        const archive = path.join(dir, build.file);
+        // Fetched and opened under names of its own, then moved into place whole: another app
+        // fetching it too never sees half a runner, nor loses its archive mid-open.
+        const own = `${String(process.pid)}-${Math.random().toString(36).slice(2, 8)}`;
+        const archive = path.join(dir, `${build.file}.${own}`);
         await fetchTo(PTTS_FROM + build.file, archive, build.sha256, stop);
-        const into = path.dirname(ptts(dir));
+        const final = path.dirname(ptts(dir));
+        const into = `${final}.${own}.part`;
         await mkdir(into, { recursive: true });
         // The system's own tar opens both: a .tar.gz on a Mac, a .zip on Windows (bsdtar, since Windows 10).
         const tar =
@@ -118,8 +131,13 @@ export function phonon(): SpeakingPart {
             },
           );
         });
-        if (process.platform !== "win32") await chmod(ptts(dir), 0o755);
+        const program = path.join(into, build.program);
+        if (process.platform !== "win32") await chmod(program, 0o755);
         await rm(archive, { force: true });
+        // Another app may have put it in place meanwhile: theirs stands, this copy goes.
+        await rename(into, final).catch(async () => {
+          await rm(into, { recursive: true, force: true });
+        });
       }
       // Its first words fetch its model and voice: said to no one now, so the first real reply doesn't wait.
       if (!(await has(path.join(dir, "phonon")))) fetching();

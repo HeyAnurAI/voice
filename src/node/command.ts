@@ -23,7 +23,9 @@ export function commandAgent(command: string, options: { cwd?: string } = {}): A
       const stop = () => {
         if (child.exitCode !== null || child.pid === undefined) return;
         try {
-          if (windows) child.kill();
+          // On Windows the shell's whole tree, or the agent it started runs on.
+          if (windows)
+            spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
           else process.kill(-child.pid, "SIGTERM");
         } catch {
           // Already gone.

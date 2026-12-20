@@ -82,7 +82,10 @@ const watch = setInterval(() => {
   });
 }, 2000);
 
-process.on("SIGINT", () => {
-  clearInterval(watch);
-  void server.close().then(() => process.exit(0));
-});
+// However it is ended (Ctrl-C, its terminal closed, a kill), answers under way and the models'
+// helpers end with it.
+for (const ending of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+  process.on(ending, () => {
+    clearInterval(watch);
+    void server.close().then(() => process.exit(0));
+  });
