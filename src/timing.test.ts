@@ -44,18 +44,18 @@ describe("where a voice turn's time went", () => {
     expect(t.numbers()).toEqual({
       ms: 4700,
       asked: true,
-      pause_ms: 800,
-      hear_ms: 600,
-      to_agent_ms: 10,
-      agent_ms: 2790,
-      first_words_ms: 2490,
-      voice_ms: 500,
+      pauseMs: 800,
+      hearMs: 600,
+      toAgentMs: 10,
+      agentMs: 2790,
+      firstWordsMs: 2490,
+      voiceMs: 500,
     });
     t.begin();
     t.mark("ended", 0);
     t.mark("heard", 0);
     t.mark("sentence", 40);
     t.mark("sound", 400);
-    expect(t.numbers()).toEqual({ ms: 400, asked: false, hear_ms: 0, agent_ms: 40, voice_ms: 360 });
+    expect(t.numbers()).toEqual({ ms: 400, asked: false, hearMs: 0, agentMs: 40, voiceMs: 360 });
   });
 });

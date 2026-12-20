@@ -24,12 +24,12 @@ export type TurnNumbers = {
   ms: number;
   /** Whether the agent was asked, or the app answered at once. */
   asked: boolean;
-  pause_ms?: number;
-  hear_ms?: number;
-  to_agent_ms?: number;
-  agent_ms?: number;
-  first_words_ms?: number;
-  voice_ms?: number;
+  pauseMs?: number;
+  hearMs?: number;
+  toAgentMs?: number;
+  agentMs?: number;
+  firstWordsMs?: number;
+  voiceMs?: number;
 };
 
 const secs = (ms: number) => (ms / 1000).toFixed(1);
@@ -60,12 +60,12 @@ export class TurnTiming {
       a !== undefined && b !== undefined ? Math.max(0, Math.round(b - a)) : undefined;
     const asked = t.asked !== undefined;
     const parts = {
-      pause_ms: ms(t.quiet, t.ended),
-      hear_ms: ms(t.ended, t.heard),
-      to_agent_ms: asked ? ms(t.heard, t.asked) : undefined,
-      agent_ms: asked ? ms(t.asked, t.sentence) : ms(t.heard, t.sentence),
-      first_words_ms: asked ? ms(t.asked, t.text) : undefined,
-      voice_ms: ms(t.sentence, t.sound),
+      pauseMs: ms(t.quiet, t.ended),
+      hearMs: ms(t.ended, t.heard),
+      toAgentMs: asked ? ms(t.heard, t.asked) : undefined,
+      agentMs: asked ? ms(t.asked, t.sentence) : ms(t.heard, t.sentence),
+      firstWordsMs: asked ? ms(t.asked, t.text) : undefined,
+      voiceMs: ms(t.sentence, t.sound),
     };
     const kept = Object.fromEntries(Object.entries(parts).filter(([, v]) => v !== undefined));
     return { ms: ms(from, t.sound) ?? 0, asked, ...kept };

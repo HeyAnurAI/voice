@@ -34,8 +34,9 @@ const HEAR_FROM =
 /** Moonshine's folder in the voice folder. */
 export const MOONSHINE_DIR = "moonshine-base";
 
-/** `onnx`: the ONNX runtime for Node, by name or path; the one installed beside this package by default. */
-export function moonshine(onnx = "onnxruntime-node"): HearingPart {
+/** `runtime`: the ONNX runtime for Node, by name or path; the one installed beside this package by default. */
+export function moonshine(options: { runtime?: string } = {}): HearingPart {
+  const onnx = options.runtime ?? "onnxruntime-node";
   let loaded: Promise<Hearer> | null = null;
   const at = (dir: string) => path.join(dir, MOONSHINE_DIR);
   return {

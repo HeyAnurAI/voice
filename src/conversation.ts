@@ -8,7 +8,7 @@
  * while it is still written, and an interruption that must be loud enough and have
  * words of its own.
  */
-import { localCommand } from "./local.ts";
+import { localCommand, type LocalCommand } from "./local.ts";
 import { FILLERS, faster, fillerShown, fillerSpeed, nextFiller } from "./fillers.ts";
 import { Heard } from "./heard.ts";
 import { TurnTiming, type TurnNumbers } from "./timing.ts";
@@ -46,11 +46,20 @@ export type Message = {
   interrupted?: boolean;
   /** For the agent's: from the person going quiet to the reply's first sound. */
   ms?: number;
+  /** The agent couldn't answer, and this says why. */
+  error?: boolean;
 };
 
 /** Something that happened, for an events log: what, and when (milliseconds since 1970). */
 export type ConversationEvent =
-  | { kind: "heard"; text: string; at: number }
+  /** The conversation began, or ended: how long it was, and how many replies it said. */
+  | { kind: "started"; at: number }
+  | { kind: "ended"; ms: number; turns: number; at: number }
+  /**
+   * A line, as it is acted on. `command` when it was said to the conversation itself ("never
+   * mind", "goodbye"), which is never asked of the agent.
+   */
+  | { kind: "heard"; text: string; command?: LocalCommand; at: number }
   | { kind: "asked"; at: number }
   | { kind: "step"; text: string; at: number }
   /** The agent's first words, `ms` after it was asked. */
@@ -58,7 +67,15 @@ export type ConversationEvent =
   /** A sentence starting to be said. */
   | { kind: "speaking"; text: string; at: number }
   | { kind: "interrupted"; at: number }
-  | { kind: "stopped"; at: number };
+  | { kind: "stopped"; at: number }
+  /** Nothing is being worked on any more: the answer ended, or was stopped. */
+  | { kind: "idle"; at: number }
+  /** A turn's hearing: how long it took, for how much sound. */
+  | { kind: "hearing"; ms: number; audioMs: number; at: number }
+  /** A turn, from the person going quiet to the reply's first sound, and its parts. */
+  | ({ kind: "turn"; at: number } & TurnNumbers)
+  /** The agent couldn't answer: why. What it said is said, and kept as an error message. */
+  | { kind: "error"; message: string; at: number };
 
 /** A microphone or speaker the page may use. */
 export type AudioDevice = { id: string; label: string };
@@ -133,7 +150,9 @@ export type ReplyEvent =
   /** A step it takes (a tool): words written before it are said now; `label` is shown while it works. */
   | { kind: "step"; label?: string }
   /** It is over. `text` is the whole reply, for an agent that streamed none of it. */
-  | { kind: "done"; text?: string };
+  | { kind: "done"; text?: string }
+  /** It couldn't answer: why. That is said to the person, and ends the answer. */
+  | { kind: "error"; message: string };
 
 /** One turn of the conversation, as the agent is given it. */
 export type Turn = {
@@ -146,6 +165,13 @@ export type Turn = {
   model?: string;
   /** The effort the person picked ("low" … "max"); the agent's own default when left out. */
   effort?: string;
+  /**
+   * The conversation so far, this line last: for an agent that keeps no memory of its own. An
+   * agent's message cut short (`interrupted`) was heard only up to `settled`.
+   */
+  messages: readonly Message[];
+  /** Which conversation this is: the same for all its turns, another for another's. */
+  conversationId: string;
 };
 
 /**
@@ -163,16 +189,6 @@ export type Answer =
 /** What answers a line the person said. */
 export type Agent = (line: string, turn: Turn) => Answer;
 
-/** What a conversation measures, for an app's own analytics. */
-export type Measures = {
-  started: Record<string, never>;
-  ended: { ms: number; turns: number };
-  /** One turn's hearing: how long it took, for how much sound. */
-  hear: { ms: number; audio_ms: number };
-  /** A turn, from the person going quiet to the reply's first sound (timing.ts). */
-  turn: TurnNumbers;
-};
-
 export type ConversationOptions = {
   engine: Engine;
   agent: Agent;
@@ -183,13 +199,20 @@ export type ConversationOptions = {
   shortcut?: (line: string) => string | null | Promise<string | null>;
   /** The words heard, put right: names the app knows that hearing gets wrong (`namesFixed`). */
   correct?: (heard: string) => string;
-  /** A line was heard and is about to be answered: not one said to the conversation itself ("never mind"). */
-  onHeard?: (line: string) => void;
-  /** Nothing is being worked on any more: the answer ended, or was stopped. */
-  onIdle?: () => void;
-  onMeasure?: <K extends keyof Measures>(name: K, data: Measures[K]) => void;
-  /** Each thing that happens, for an events log. */
+  /** Each thing that happens: for an events log, analytics, or what the app does alongside. */
   onEvent?: (event: ConversationEvent) => void;
+  /** When a turn is over, and whether the person can talk over a reply. */
+  turnTaking?: {
+    /** How long a pause ends a turn, in milliseconds; 800 by default. */
+    pauseMs?: number;
+    /** Whether talking over a reply stops it; true by default. */
+    interruptions?: boolean;
+  };
+  /**
+   * Whether what is said to the conversation itself works ("never mind", "say that again",
+   * "stop listening", "goodbye"); true by default. False where those words are content.
+   */
+  commands?: boolean;
   /** Which microphone, by `AudioDevice.id`; the page's own when left out (`setMicrophone`). */
   microphone?: string;
   /** Which speaker, by `AudioDevice.id`, where the browser can choose; its own when left out (`setSpeaker`). */
@@ -339,6 +362,8 @@ export class Conversation {
   private voiceSince: number | null = null;
   private replies = 0;
 
+  /** This conversation, for the agent: the same across its turns. */
+  readonly id: string;
   private fillers: readonly string[];
   /** When the agent was asked, and whether its first words are still to come. */
   private askedAt = 0;
@@ -354,6 +379,9 @@ export class Conversation {
   private readonly agentMeters = new Set<(level: number) => void>();
 
   constructor(private readonly o: ConversationOptions) {
+    this.id =
+      globalThis.crypto?.randomUUID?.() ??
+      `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
     this.fillers = o.fillers === false ? [] : (o.fillers ?? FILLERS);
     this.mic = o.microphone;
     this.sink = o.speaker;
@@ -529,7 +557,7 @@ export class Conversation {
     }, TICK_MS);
     this.voiceSince = performance.now();
     this.replies = 0;
-    this.o.onMeasure?.("started", {});
+    this.event({ kind: "started", at: Date.now() });
     this.set({
       on: true,
       phase: "listening",
@@ -685,11 +713,13 @@ export class Conversation {
     this.tapReady = null;
     this.cut = null;
     this.tick = null;
-    this.o.onIdle?.();
+    this.event({ kind: "idle", at: Date.now() });
     if (this.voiceSince !== null)
-      this.o.onMeasure?.("ended", {
+      this.event({
+        kind: "ended",
         ms: Math.round(performance.now() - this.voiceSince),
         turns: this.replies,
+        at: Date.now(),
       });
     this.voiceSince = null;
     this.set({ on: false, micOn: false, heard: "", caption: "", settled: 0, about: null });
@@ -749,7 +779,7 @@ export class Conversation {
         console.info(
           `[voice] ${(audioMs / 1000).toFixed(1)}s of sound heard in ${(ms / 1000).toFixed(1)}s`,
         );
-        this.o.onMeasure?.("hear", { ms, audio_ms: audioMs });
+        this.event({ kind: "hearing", ms, audioMs, at: Date.now() });
       }
       // A name misheard is put right by what the app knows.
       return this.o.correct ? this.o.correct(heard) : heard;
@@ -799,7 +829,7 @@ export class Conversation {
     void this.hear(true, OVER_TAIL_S).then((heard) => {
       this.overWork.checking = false;
       if (turn !== this.turn || this.state.phase !== "working") return;
-      if (localCommand(heard, this.o.name) === "quiet") this.cancel();
+      if (this.o.commands !== false && localCommand(heard, this.o.name) === "quiet") this.cancel();
     });
   }
 
@@ -893,7 +923,8 @@ export class Conversation {
     // in a noisy room where the sound never drops; or after half a minute, whatever is heard.
     const still = this.lastHeard !== "" && now - this.sameSince > STILL_MS;
     // Mid-thought ("tell me more about…"), a pause is a breath: it is given longer to go on.
-    const wait = unfinished(this.lastHeard) ? PAUSE_MS + MID_MS : PAUSE_MS;
+    const pause = this.o.turnTaking?.pauseMs ?? PAUSE_MS;
+    const wait = unfinished(this.lastHeard) ? pause + MID_MS : pause;
     if (
       now - this.lastLoud > wait ||
       (still && now - this.lastLoud > wait) ||
@@ -1005,7 +1036,7 @@ export class Conversation {
     if (!this.replyDone) this.answer?.abort();
     this.answer = null;
     this.replyDone = true;
-    this.o.onIdle?.();
+    this.event({ kind: "idle", at: Date.now() });
     this.idleAt = performance.now();
     this.record();
     this.set({ phase: "listening", heard: "", caption: "", settled: 0, about: null });
@@ -1015,9 +1046,9 @@ export class Conversation {
     this.timing.mark("heard", performance.now());
     this.idleAt = performance.now();
     this.addMessage("user", line);
-    this.event({ kind: "heard", text: line, at: Date.now() });
     // Said to the session itself: done here, at once, and never a question for an agent.
-    const local = localCommand(line, this.o.name);
+    const local = this.o.commands === false ? null : localCommand(line, this.o.name);
+    this.event({ kind: "heard", text: line, ...(local ? { command: local } : {}), at: Date.now() });
     if (local === "repeat") {
       this.set({ heard: line, caption: "", settled: 0 });
       this.reply(this.lastSaid || "I haven't said anything yet.", true);
@@ -1041,7 +1072,6 @@ export class Conversation {
     this.chime("heard");
     this.idleAt = performance.now();
     this.set({ heard: line, caption: "", settled: 0, about: null });
-    this.o.onHeard?.(line);
     // Heard, and something is being done: said once if the answer isn't there in a moment.
     // Not the words said last time: the same ones after every question wear.
     const filling = this.fillers.length > 0;
@@ -1071,7 +1101,13 @@ export class Conversation {
     this.saidAhead = false;
     this.replyText = this.replyRest = "";
     this.replyDone = false;
-    const stream = replyOf(() => this.o.agent(line, { signal: answer.signal }));
+    const stream = replyOf(() =>
+      this.o.agent(line, {
+        signal: answer.signal,
+        messages: this.state.messages,
+        conversationId: this.id,
+      }),
+    );
     this.timing.mark("asked", performance.now());
     this.askedAt = performance.now();
     this.firstWords = true;
@@ -1096,13 +1132,29 @@ export class Conversation {
           ended = true;
           return;
         }
+        if (e.kind === "error") {
+          this.failed(e.message);
+          return;
+        }
         this.replyEvent(e);
       }
     } catch (e) {
-      console.warn("[voice] the agent's answer failed:", e);
+      if (!gone()) {
+        this.failed(e instanceof Error ? e.message : String(e));
+        return;
+      }
     }
     // The stream ended without saying so: it is over all the same.
     if (!ended && !gone()) this.ended();
+  }
+
+  /** The agent couldn't answer: why, said and kept, rather than silence. */
+  private failed(message: string): void {
+    this.event({ kind: "error", message, at: Date.now() });
+    this.replyText = this.replyRest = "";
+    this.saidAhead = false;
+    this.ended(`The agent couldn't answer: ${message}`);
+    this.patchMessage(this.agentMsg, { error: true });
   }
 
   /** The answer is over: what wasn't said as it was written is said now. */
@@ -1115,7 +1167,7 @@ export class Conversation {
     this.sayMore(this.saidAhead && closing(left) ? "" : left, true);
   }
 
-  private replyEvent(e: Exclude<ReplyEvent, { kind: "done" }>): void {
+  private replyEvent(e: Exclude<ReplyEvent, { kind: "done" } | { kind: "error" }>): void {
     if (e.kind === "step") this.event({ kind: "step", text: e.label ?? "", at: Date.now() });
     else if (this.firstWords && e.text.trim()) {
       this.firstWords = false;
@@ -1339,7 +1391,7 @@ export class Conversation {
         this.timing.mark("sound", performance.now());
         console.info(this.timing.line());
         const numbers = this.timing.numbers();
-        if (numbers) this.o.onMeasure?.("turn", numbers);
+        if (numbers) this.event({ kind: "turn", ...numbers, at: Date.now() });
         if (numbers) this.patchMessage(this.agentMsg, { ms: numbers.ms });
         this.replies += 1;
       }
@@ -1347,6 +1399,7 @@ export class Conversation {
   }
 
   private speakTick(level: number, now: number): void {
+    if (this.o.turnTaking?.interruptions === false) return;
     if (this.state.muted || !this.playing || this.checking) return;
     // Loudness can't tell the person from the reply coming back through the speakers (it was tried:
     // with real speakers nothing short of shouting got through). So when the microphone has sound in
@@ -1386,7 +1439,7 @@ export class Conversation {
       this.cut = this.queue.length ? { rest: [...this.queue], at: performance.now() } : null;
       this.queue = [];
       this.replyDone = true;
-      this.o.onIdle?.();
+      this.event({ kind: "idle", at: Date.now() });
       this.spoke = true;
       this.spokeAt = this.lastLoud = this.sameSince = performance.now();
       this.lastHeard = heard;
@@ -1451,7 +1504,7 @@ export class Conversation {
     this.speakingTurn += 1;
     this.hush();
     this.queue = [];
-    this.o.onIdle?.();
+    this.event({ kind: "idle", at: Date.now() });
     // Talking as the reply ended: what they have said so far is kept, and is the start of their turn.
     const talking = performance.now() - this.ownAt < 1500;
     if (talking) {

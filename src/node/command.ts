@@ -56,7 +56,7 @@ export function commandAgent(command: string, options: { cwd?: string } = {}): A
         const code = await ended;
         // It failed without a word: why, so the person hears it rather than nothing.
         if (!said && code !== 0 && !signal.aborted)
-          yield `The agent couldn't answer: ${why(errors)}`;
+          yield { kind: "error" as const, message: why(errors) };
       } finally {
         signal.removeEventListener("abort", stop);
       }

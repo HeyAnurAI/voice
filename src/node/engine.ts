@@ -2,15 +2,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { bytesIn } from "./fetch-to.ts";
-import type {
-  Models,
-  Role,
-  RoleModels,
-  VoiceInfo,
-  VoiceNow,
-  VoicePart,
-  VoiceStatus,
-} from "../catalog.ts";
+import type { EngineStatus, Models, PartState, Role, RoleModels, VoiceInfo } from "../catalog.ts";
 import {
   hasSpeech,
   type DetectingPart,
@@ -25,6 +17,12 @@ const USERS = ".on";
 const CHOSEN = ".chosen";
 
 const ROLES: readonly Role[] = ["hear", "hearTurn", "speak", "detect"];
+/** Each kept state's role. */
+const ROLE_OF: Record<"hear" | "speak" | "turn", Role> = {
+  hear: "hear",
+  speak: "speak",
+  turn: "hearTurn",
+};
 /** Each role's state in `VoiceStatus`. */
 const STATUS: Record<Role, keyof VoiceStatus | null> = {
   hear: "hear",
@@ -33,7 +31,10 @@ const STATUS: Record<Role, keyof VoiceStatus | null> = {
   detect: null,
 };
 type AnyPart = HearingPart | SpeakingPart | DetectingPart;
-export type { Models, Role, RoleModels, VoiceNow, VoicePart, VoiceStatus };
+export type { EngineStatus, Models, PartState, Role, RoleModels };
+
+/** Each fetched role's state, kept inside: the turn's is `turn`. */
+type VoiceStatus = { hear: PartState; speak: PartState; turn: PartState };
 
 /**
  * This computer's own place for an app's data, for the models: one folder for every app
@@ -140,7 +141,7 @@ export class VoiceEngine {
     const one = async (role: Role): Promise<RoleModels> => {
       const chosen = this.current(role);
       const key = STATUS[role];
-      const state: VoicePart = !chosen
+      const state: PartState = !chosen
         ? "ready"
         : key
           ? this.now[key]
@@ -181,6 +182,7 @@ export class VoiceEngine {
     this.set(role, part);
     const key = STATUS[role];
     if (key) this.cannot.delete(key);
+    delete this.failed[role];
     if (was) this.fetches.get(was)?.abort();
     await this.saveChoices();
     if (!this.on) return;
@@ -256,19 +258,24 @@ export class VoiceEngine {
   /** The open microphone's listener: one, kept while its sound keeps coming. */
   private live: Listener | null = null;
 
-  status(): VoiceStatus {
-    return this.now;
-  }
+  /** Why each role's part isn't ready, where getting it ready failed. */
+  private failed: Partial<Record<Role, string>> = {};
 
-  /** The status with the switch and, while files come, how far along they are by what is on disk. */
-  async look(): Promise<VoiceNow> {
+  /** Each role's part's state, whether voice is on, and how far a download has come. */
+  async status(): Promise<EngineStatus> {
     const coming = this.on && Object.values(this.now).some((p) => p !== "ready");
     const all = [this.hearing, this.turn ?? undefined, this.speaking, this.speech].reduce(
       (sum, p) => sum + (p?.bytes ?? 0),
       0,
     );
     const progress = coming && all ? Math.min(0.99, (await bytesIn(this.dir)) / all) : null;
-    return { ...this.now, on: this.on, progress };
+    const detect: PartState = !this.speech ? "ready" : this.speechReady ? "ready" : "none";
+    return {
+      on: this.on,
+      progress,
+      parts: { hear: this.now.hear, hearTurn: this.now.turn, speak: this.now.speak, detect },
+      errors: { ...this.failed },
+    };
   }
 
   /** Switched on, its files are fetched; switched off, a fetch under way ends and they are removed. */
@@ -341,7 +348,7 @@ export class VoiceEngine {
   }
 
   /** A part's state; with no part of its own for the turn, hearing's is the turn's too. */
-  private mark(which: keyof VoiceStatus, part: VoicePart): void {
+  private mark(which: keyof VoiceStatus, part: PartState): void {
     const both = which === "hear" && !this.turn;
     this.now = { ...this.now, [which]: part, ...(both ? { turn: part } : {}) };
   }
@@ -370,10 +377,15 @@ export class VoiceEngine {
         },
         signal,
       });
-      if (!signal.aborted && this.still(which, part)) this.mark(which, "ready");
+      if (!signal.aborted && this.still(which, part)) {
+        this.mark(which, "ready");
+        delete this.failed[ROLE_OF[which]];
+      }
     } catch (e) {
       if (!this.still(which, part)) return;
       this.mark(which, "none");
+      if (this.on && !this.stop.signal.aborted)
+        this.failed[ROLE_OF[which]] = e instanceof Error ? e.message : String(e);
       if ((e as { permanent?: boolean } | null)?.permanent) this.cannot.add(which);
       if (!this.on) return;
       console.warn(`Voice couldn't get ${part.name} ready:`, e);
@@ -390,7 +402,10 @@ export class VoiceEngine {
         ...(part ? { signal: this.fetchSignal(part) } : {}),
       });
       if (part === this.speech) this.speechReady = !!part && !this.stop.signal.aborted;
+      delete this.failed.detect;
     } catch (e) {
+      if (this.on && part === this.speech)
+        this.failed.detect = e instanceof Error ? e.message : String(e);
       if (this.on)
         console.warn(`Voice couldn't get ${this.speech?.name ?? "its detector"} ready:`, e);
     }

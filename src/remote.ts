@@ -1,4 +1,4 @@
-import type { Models, Role, VoiceInfo, VoiceNow } from "./catalog.ts";
+import type { EngineStatus, Models, Role, VoiceInfo } from "./catalog.ts";
 import type { Agent, Engine, ReplyEvent } from "./conversation.ts";
 
 /** The engine's calls by name (`engineCalls` in @heyanurai/voice/node), each with its arguments and answer. */
@@ -12,7 +12,7 @@ export type EngineWire = {
   hear: { args: { pcm: string; turn?: boolean }; answer: { text: string } };
   listen: { args: { pcm: string; fresh?: boolean }; answer: { sure: number[] | null } };
   speak: { args: { text: string; voice?: string }; answer: { wav: string | null } };
-  status: { args: Record<string, never>; answer: VoiceNow };
+  status: { args: Record<string, never>; answer: EngineStatus };
   models: { args: Record<string, never>; answer: Models | null };
   choose: { args: { role: Role; name: string | null }; answer: Models | null };
   voices: { args: Record<string, never>; answer: { voices: readonly VoiceInfo[] } };
@@ -21,7 +21,7 @@ export type EngineWire = {
 /** An engine reached by calls, with what a settings page asks of it too. */
 export type RemoteEngine = Engine & {
   /** Each part's state, and how far along a download is. */
-  status: () => Promise<VoiceNow>;
+  status: () => Promise<EngineStatus>;
   /** Each role's parts, which is chosen, and whether each one's files are here. */
   models: () => Promise<Models | null>;
   /** Switch a role to another part (null empties an optional one); gives the models after. */
@@ -67,13 +67,17 @@ const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charC
  * written. Stopping the answer (`Turn.signal`) ends the request, which stops the work there.
  */
 export function remoteAgent(url: string | URL): Agent {
-  return (line, { signal }) => ({
+  return (line, turn) => ({
     async *[Symbol.asyncIterator]() {
       const res = await fetch(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ line }),
-        signal,
+        body: JSON.stringify({
+          line,
+          messages: turn.messages,
+          conversationId: turn.conversationId,
+        }),
+        signal: turn.signal,
       });
       if (!res.ok || !res.body) throw new Error(`The agent answered ${String(res.status)}.`);
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();

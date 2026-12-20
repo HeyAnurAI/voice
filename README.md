@@ -54,17 +54,22 @@ Electron's IPC, a socket, or the engine as a process of its own (`serveStdio`).
 import { serve } from "@heyanurai/voice/node";
 
 const server = await serve({
-  agent: async function* (line, { signal }) {
-    const reply = await llm.stream({ prompt: line, signal });
+  // `messages` is the conversation so far, this line last: what an LLM needs to keep context.
+  agent: async function* (line, { signal, messages }) {
+    const history = messages.map((m) => ({
+      role: m.role === "agent" ? "assistant" : "user",
+      content: m.text.slice(0, m.settled), // a reply cut short was heard only this far
+    }));
+    const reply = await llm.stream({ messages: history, signal });
     for await (const chunk of reply) yield chunk.text;
   },
 });
-console.log(`Talk at ${server.url}`);
+console.log(`Talk at ${server.url}`); // carries this run's key
 ```
 
 | Option   | What                                                                                             |
 | -------- | ------------------------------------------------------------------------------------------------ |
-| `agent`  | Answers each line, as a `Conversation`'s agent does.                                             |
+| `agent`  | Answers each line, as a `Conversation`'s agent does, given the conversation so far.              |
 | `agents` | Agents the page picks among, the first chosen (`installedAgents()`). Echo when neither is given. |
 | `engine` | A `VoiceEngine`. The models that come with this package when left out (`defaultEngine()`).       |
 | `port`   | 4400 by default; 0 for any free port.                                                            |
@@ -78,8 +83,11 @@ ones the CLI offers.
 `commandAgent("claude -p")` makes any command-line tool the agent. A run has no memory of the
 one before unless the tool keeps its own.
 
-It answers only this computer, refuses requests from other websites (their `Origin`) and from
-names pointed at it from outside (its `Host`), and never lets the page switch the engine off.
+Only you can talk to it. `server.url` carries a key made for this run; the page keeps it as a
+cookie, and any other call gives it as `x-voice-key` (`server.key`). Without it, another program
+or person on this computer, or on your network with `host`, gets nowhere. It also refuses other
+websites (their `Origin`) and names pointed at it from outside (its `Host`), and never lets the
+page switch the engine off. `server.close()` stops any answer under way.
 Give `host` only on a network you trust: whoever reaches it can talk to your agent.
 
 Your own page can talk to it too: `remoteEngine` with each call as a `POST` to
@@ -94,8 +102,13 @@ const conversation = new Conversation({
   // Each call to the engine, however your app carries it.
   engine: remoteEngine((name, args) => window.api.voice(name, args)),
   // What answers: a string, a promise of one, or a stream of text.
-  agent: async function* (line, { signal }) {
-    const reply = await llm.stream({ prompt: line, signal });
+  // `messages` is the conversation so far, this line last: what an LLM needs to keep context.
+  agent: async function* (line, { signal, messages }) {
+    const history = messages.map((m) => ({
+      role: m.role === "agent" ? "assistant" : "user",
+      content: m.text.slice(0, m.settled), // a reply cut short was heard only this far
+    }));
+    const reply = await llm.stream({ messages: history, signal });
     for await (const chunk of reply) yield chunk.text;
   },
 });
@@ -116,23 +129,27 @@ next quiet moment), `setAbout(label)`; `onLevel` and `onAgentLevel` for meters.
 
 ### Options
 
-| Option                           | What                                                                                            |
-| -------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `engine`                         | Hears and speaks: `remoteEngine(call)`, or your own `Engine`.                                   |
-| `agent`                          | Answers a line: `(line, { signal }) => string \| Promise<string> \| AsyncIterable`.             |
-| `shortcut`                       | Lines your app answers itself, at once: what to say back, or `null` to ask the agent.           |
-| `correct`                        | Puts right what was heard, such as names hearing gets wrong (`namesFixed` helps).               |
-| `fillers`                        | What is said while an answer takes a moment. `false` for none; `FILLERS` by default.            |
-| `voice`                          | Which of the engine's voices to speak in.                                                       |
-| `name`                           | What people call the assistant, so "okay Anur, never mind" still works.                         |
-| `microphone`, `speaker`          | Which devices, by `audioDevices()` id; the page's own when left out.                            |
-| `onEvent`                        | Each thing that happens (heard, asked, step, first words, speaking, interrupted), for a log.    |
-| `muted`                          | Start with replies shown, not said.                                                             |
-| `tapUrl`                         | Where `@heyanurai/voice/tap.worklet.js` is served, for a page that allows only its own scripts. |
-| `onHeard`, `onIdle`, `onMeasure` | A line about to be answered; nothing being worked on; timings for your analytics.               |
+| Option                  | What                                                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `engine`                | Hears and speaks: `remoteEngine(call)`, or your own `Engine`.                                                                   |
+| `agent`                 | Answers a line: `(line, { signal, messages, conversationId }) => string \| Promise<string> \| AsyncIterable`.                   |
+| `shortcut`              | Lines your app answers itself, at once: what to say back, or `null` to ask the agent.                                           |
+| `correct`               | Puts right what was heard, such as names hearing gets wrong (`namesFixed` helps).                                               |
+| `fillers`               | What is said while an answer takes a moment. `false` for none; `FILLERS` by default.                                            |
+| `voice`                 | Which of the engine's voices to speak in.                                                                                       |
+| `name`                  | What people call the assistant, so "okay Anur, never mind" still works.                                                         |
+| `microphone`, `speaker` | Which devices, by `audioDevices()` id; the page's own when left out.                                                            |
+| `onEvent`               | Each thing that happens: started, heard, asked, step, first words, speaking, interrupted, idle, error, and each turn's timings. |
+| `turnTaking`            | `{ pauseMs, interruptions }`: how long a pause ends a turn (800), and whether talking over a reply stops it (true).             |
+| `commands`              | Whether "never mind", "say that again", "stop listening" and "goodbye" work (true); false where those words are content.        |
+| `muted`                 | Start with replies shown, not said.                                                                                             |
+| `tapUrl`                | Where `@heyanurai/voice/tap.worklet.js` is served, for a page that allows only its own scripts.                                 |
 
 A stream may also give events: `{ kind: "text", text }`, `{ kind: "step", label }` (words
-before it are said at once; the label shows while it works) and `{ kind: "done", text? }`.
+before it are said at once; the label shows while it works), `{ kind: "done", text? }` and
+`{ kind: "error", message }` (said to the person, and kept in `messages` as an error). The
+agent's `signal` aborts when the answer isn't wanted any more: stopped, talked over, or
+followed by another line.
 An agent that calls back rather than streams can push them into a `ReplyFeed`, and one that
 runs on a server is `remoteAgent(url)`.
 
@@ -162,8 +179,10 @@ await engine.setOn(true); // fetches the models it doesn't have yet, behind the 
 serveStdio(engine); // or answer your page's calls with engineCalls(() => engine)
 ```
 
-The engine fetches the models itself, from their makers, each checked against its published hash; you never download anything by hand. They are kept in `defaultVoiceDir()`, this computer's own place for app data, shared by every app using this package (pass `dir` to keep them elsewhere). The parts load `onnxruntime-node`, installed beside this package (pass another runtime's name or path to the part). `setOn(false)` stops a fetch and removes the files. `look()` says what is ready and how far
-a download has come.
+The engine fetches the models itself, from their makers, each checked against its published hash; you never download anything by hand. They are kept in `defaultVoiceDir()`, this computer's own place for app data, shared by every app using this package (pass `dir` to keep them elsewhere). The parts load `onnxruntime-node`, installed beside this package (pass another runtime's name or path to the part). `setOn(false)` stops a fetch and removes what the models fetched, and only that (each part's
+own `remove()`), once no other app has voice on; `close()` lets go of loaded models and helpers
+and keeps the files. `status()` gives `{ on, progress, parts, errors }`: each role's state, how
+far a download has come, and why a part isn't ready.
 
 Nothing is downloaded when a part is given: only the chosen ones, once voice is on. Offer
 others with `choices`, and switch with `choose`, which fetches the new one at once and is
@@ -189,19 +208,22 @@ Each model is a part with one shape, so any of them can be swapped for another: 
 `HearingPart` (sound in, words out), a `SpeakingPart` (words in, sound out) or a
 `DetectingPart` (whether sound is a voice). Each says how it gets ready
 (`ready({ dir, fetching, signal })`) and does its one job. For a picker it may also give a
-`label`, `about`, `licence`, `has()` (whether its files are here) and, to speak, `voices`.
+`label`, `about`, `licence`, `has()` (whether its files are here) and, to speak, `voices`; and
+`remove()` and `close()`, so switching off removes its files and lets go of what it holds.
 
-| Part              | Model                        | Size   | Licence    |
-| ----------------- | ---------------------------- | ------ | ---------- |
-| `appleSpeech`     | macOS 26's SpeechTranscriber | none   | macOS      |
-| `moonshine(onnx)` | Moonshine base               | 63 MB  | MIT        |
-| `parakeet(onnx)`  | NVIDIA Parakeet TDT 0.6B v3  | 670 MB | CC-BY-4.0  |
-| `phonon()`        | Phonon 31M, through `ptts`   | 74 MB  | Apache 2.0 |
-| `silero(onnx)`    | Silero VAD                   | 2 MB   | MIT        |
+| Part            | Model                        | Size   | Licence    |
+| --------------- | ---------------------------- | ------ | ---------- |
+| `appleSpeech()` | macOS 26's SpeechTranscriber | none   | macOS      |
+| `moonshine()`   | Moonshine base               | 63 MB  | MIT        |
+| `parakeet()`    | NVIDIA Parakeet TDT 0.6B v3  | 670 MB | CC-BY-4.0  |
+| `phonon()`      | Phonon 31M, through `ptts`   | 74 MB  | Apache 2.0 |
+| `silero()`      | Silero VAD                   | 2 MB   | MIT        |
 
 The models are fetched from their makers at first use, never bundled. `appleSpeech()` builds its small helper from
 `@heyanurai/voice/apple-hear.swift` the first time it gets ready, with Xcode's command line
-tools; give it a built program's path to skip that.
+tools; give it a built one with `appleSpeech({ program })`. The ONNX models take
+`{ runtime }`, another ONNX runtime's name or path. `firstOf([appleSpeech(), moonshine()])`
+hears with the first that gets ready here, and never fetches the others.
 
 ## License and credits
 

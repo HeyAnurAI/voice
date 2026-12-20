@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { access, constants } from "node:fs/promises";
 import path from "node:path";
-import type { Agent } from "../conversation.ts";
+import type { Agent, ReplyEvent } from "../conversation.ts";
 import { commandAgent } from "./command.ts";
 
 /** A model an agent can run on, for a picker. */
@@ -58,9 +58,16 @@ const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
  * effort to begin with, which answers in about a second and a half.
  */
 export function claudeCodeAgent(options: { cwd?: string } = {}): AgentChoice {
-  const session = randomUUID();
-  let started = false;
-  let queue: Promise<void> = Promise.resolve();
+  // A session per conversation: two pages, or a conversation begun again, don't share one.
+  const sessions = new Map<string, { id: string; started: boolean; queue: Promise<void> }>();
+  const sessionOf = (conversation: string) => {
+    let s = sessions.get(conversation);
+    if (!s) {
+      s = { id: randomUUID(), started: false, queue: Promise.resolve() };
+      sessions.set(conversation, s);
+    }
+    return s;
+  };
   const quoted = JSON.stringify(BY_VOICE);
   return {
     id: "claude",
@@ -77,9 +84,11 @@ export function claudeCodeAgent(options: { cwd?: string } = {}): AgentChoice {
     agent: (line, turn) => ({
       async *[Symbol.asyncIterator]() {
         // One turn at a time in a session: Claude Code refuses a second run while one is on.
-        const before = queue;
+        const s = sessionOf(turn.conversationId);
+        const session = s.id;
+        const before = s.queue;
         let done: () => void = () => undefined;
-        queue = new Promise<void>((resolve) => (done = resolve));
+        s.queue = new Promise<void>((resolve) => (done = resolve));
         try {
           await before;
           if (turn.signal.aborted) return;
@@ -95,17 +104,23 @@ export function claudeCodeAgent(options: { cwd?: string } = {}): AgentChoice {
                 `--append-system-prompt ${quoted}`,
               ].join(" "),
               options,
-            )(line, turn) as AsyncIterable<string>;
+            )(line, turn) as AsyncIterable<ReplyEvent | string>;
           // The session counts as begun once a run starts: one stopped mid-answer has made it,
           // and naming it again would be refused as in use.
-          const resume = started;
-          started = true;
+          const resume = s.started;
+          s.started = true;
           let first = true;
           for await (const chunk of run(
             resume ? `--resume ${session}` : `--session-id ${session}`,
           )) {
             // Stopped before Claude made the session at all: begin it now, rather than fail.
-            if (first && resume && /No conversation found/i.test(chunk)) {
+            if (
+              first &&
+              resume &&
+              typeof chunk !== "string" &&
+              chunk.kind === "error" &&
+              /No conversation found/i.test(chunk.message)
+            ) {
               for await (const again of run(`--session-id ${session}`)) yield again;
               return;
             }

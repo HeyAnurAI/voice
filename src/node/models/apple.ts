@@ -15,7 +15,8 @@ import type { HearingPart } from "../parts.ts";
 /** How long the helper may take over one stretch of sound. */
 const HEAR_TIMEOUT_MS = 20_000;
 
-export function appleSpeech(program?: string): HearingPart {
+export function appleSpeech(options: { program?: string } = {}): HearingPart {
+  const program = options.program;
   let child: ChildProcess | null = null;
   // The program, once known: given, or built into the voice folder.
   let exe = program ?? "";
@@ -160,63 +161,4 @@ async function buildAppleHear(exe: string, signal?: AbortSignal): Promise<void> 
       },
     );
   });
-}
-
-/**
- * Apple's hearing where this Mac has it, else `fallback` (Moonshine): checked before
- * anything is fetched, so a Mac that hears with Apple's never downloads Moonshine, and
- * one that had it from before has its copy removed (`fallbackDir`, under the voice folder).
- */
-export function preferApple(
-  program: string | null,
-  fallback: HearingPart,
-  fallbackDir: string,
-): HearingPart {
-  const apple = program && process.platform === "darwin" ? appleSpeech(program) : null;
-  let chosen: HearingPart | null = null;
-  const part = () => chosen ?? fallback;
-  return {
-    get name() {
-      return part().name;
-    },
-    get bytes() {
-      return part().bytes ?? 0;
-    },
-    get label() {
-      return part().label ?? part().name;
-    },
-    get about() {
-      return part().about ?? "";
-    },
-    get licence() {
-      return part().licence ?? "";
-    },
-    has: async (context) => (await part().has?.(context)) ?? false,
-    remove: async (context) => {
-      await apple?.remove?.(context);
-      await fallback.remove?.(context);
-    },
-    close: async () => {
-      await apple?.close?.();
-      await fallback.close?.();
-    },
-    ready: async (context) => {
-      const { dir, signal } = context;
-      if (apple)
-        try {
-          await apple.ready(context);
-          chosen = apple;
-          await rm(path.join(dir, fallbackDir), { recursive: true, force: true });
-          return;
-        } catch (e) {
-          if (signal?.aborted) throw e;
-        }
-      chosen = fallback;
-      await fallback.ready(context);
-    },
-    hear: (pcm, context) => part().hear(pcm, context),
-    warm: async (context) => {
-      await part().warm?.(context);
-    },
-  };
 }

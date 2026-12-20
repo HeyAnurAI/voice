@@ -40,7 +40,11 @@ describe("an agent reached at a URL", () => {
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     const { port } = server.address() as { port: number };
     const agent = remoteAgent(`http://127.0.0.1:${String(port)}/agent`);
-    const answer = agent("hi", { signal: new AbortController().signal }) as AsyncIterable<unknown>;
+    const answer = agent("hi", {
+      signal: new AbortController().signal,
+      messages: [],
+      conversationId: "c",
+    }) as AsyncIterable<unknown>;
     for await (const _ of answer) break;
     for (let i = 0; i < 50 && !closed; i++) await new Promise((r) => setTimeout(r, 20));
     server.close();

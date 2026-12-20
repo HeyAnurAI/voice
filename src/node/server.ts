@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { replyOf } from "../answer.ts";
-import type { Agent } from "../conversation.ts";
+import type { Agent, Message } from "../conversation.ts";
 import { echoAgent, type AgentChoice } from "./agents.ts";
 import { engineCalls } from "./calls.ts";
 import { VoiceEngine } from "./engine.ts";
@@ -214,17 +214,31 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
     try {
       const agent = chosen.agent;
       const { model, effort } = tuned.get(chosen.id) ?? {};
+      const { messages, conversationId } = (body ?? {}) as {
+        messages?: unknown;
+        conversationId?: unknown;
+      };
       const turn = {
         signal: stop.signal,
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
+        // The conversation so far, as the page sends it; this one line where it sends none.
+        messages: Array.isArray(messages) ? (messages as Message[]) : [],
+        conversationId:
+          typeof conversationId === "string" && conversationId.length <= 200
+            ? conversationId
+            : "default",
       };
       for await (const e of await replyOf(() => agent(line.trim(), turn))) {
         if (stop.signal.aborted) break;
         res.write(`${JSON.stringify(e)}\n`);
       }
     } catch (e) {
-      if (!stop.signal.aborted) console.warn("[voice] the agent failed:", e);
+      // The page is told why, rather than given silence.
+      if (!stop.signal.aborted && !res.writableEnded)
+        res.write(
+          `${JSON.stringify({ kind: "error", message: e instanceof Error ? e.message : String(e) })}\n`,
+        );
     }
     answering.delete(stop);
     res.end();
