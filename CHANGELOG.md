@@ -7,6 +7,14 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ### Added
 
+- A first-run choice of setup in `npx voice`: Recommended (every model, about 834 MB),
+  Smaller (no Parakeet, 164 MB: short commands are misheard more often) or Lightest (no
+  Parakeet and the computer's own voice, 74 MB). Asked once in a terminal, remembered in the
+  models folder; `--setup` chooses without asking; anyone with models already keeps them.
+  `defaultEngine({ setup })` takes the same.
+- `systemVoice()`: the computer's own voice (macOS `say`, Windows speech, eSpeak NG on Linux),
+  with nothing to download. Offered in every setup; it speaks on Linux, where Phonon has no
+  runner.
 - The models' download, model by model: what each is for, its size and progress, how long is
   left, where the files go, and whether you can talk yet. `npx voice` redraws it in place (a
   line per step when piped); the talk console shows it as a card. `status()` gains `downloads`

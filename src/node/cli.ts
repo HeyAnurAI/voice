@@ -3,6 +3,7 @@
  * voice: talk to an agent from a browser, every model on this computer.
  *
  *   npx @heyanurai/voice [--agent "<command>"] [--port 4400] [--host 127.0.0.1] [--dir <models>]
+ *                        [--setup recommended|smaller|lightest]
  *   npx @heyanurai/voice wavs <lines.txt> [--out <folder>] [--elevenlabs <voice id>]
  */
 import { readFile } from "node:fs/promises";
@@ -13,6 +14,8 @@ import { commandAgent } from "./command.ts";
 import { defaultVoiceDir } from "./engine.ts";
 import { phonon } from "./models/phonon.ts";
 import { showDownloads } from "./progress.ts";
+import { askSetup, hasModels, savedSetup, saveSetup } from "./setup-prompt.ts";
+import { SETUPS, type Setup } from "./setups.ts";
 import { defaultEngine, serve } from "./server.ts";
 import { makeWavs } from "./wavs.ts";
 
@@ -29,6 +32,9 @@ Serving:
   --port <port>        4400 by default.
   --host <host>        127.0.0.1 by default: this computer only.
   --dir <folder>       Where the models are kept (${defaultVoiceDir()}).
+  --setup <setup>      Which models: recommended (all, about 834 MB), smaller (no Parakeet)
+                       or lightest (no Parakeet, the computer's own voice). Asked the first
+                       time in a terminal; recommended where it can't ask.
   -h, --help
 
 wavs: one WAV for each line of a file, for tests (@heyanurai/voice/testing). A "…" in a
@@ -52,6 +58,7 @@ const { values, positionals } = parseArgs({
     elevenlabs: { type: "string" },
     voice: { type: "string" },
     "pause-ms": { type: "string" },
+    setup: { type: "string" },
     help: { type: "boolean", short: "h" },
   },
 });
@@ -101,7 +108,29 @@ if (command === "wavs") {
   }
 }
 
-const engine = defaultEngine(values.dir ? { dir: values.dir } : {});
+const dir = values.dir ?? defaultVoiceDir();
+if (values.setup && !SETUPS.some((s) => s.setup === values.setup)) {
+  process.stderr.write(`--setup is one of: ${SETUPS.map((s) => s.setup).join(", ")}.\n`);
+  process.exit(1);
+}
+// Asked once, on a first run in a terminal; given with --setup; else as it was. Someone whose
+// models are here already keeps them without being asked.
+const given = values.setup as Setup | undefined;
+const before = await savedSetup(dir);
+const setup: Setup =
+  given ??
+  before ??
+  ((await hasModels(dir)) || !process.stdin.isTTY || !process.stdout.isTTY
+    ? "recommended"
+    : await askSetup(dir));
+const engine = defaultEngine({ dir, setup });
+if (setup !== before) {
+  await saveSetup(dir, setup);
+  // The setup's parts become the ones kept, over any picked on the page before.
+  const models = await engine.models();
+  for (const role of ["hear", "hearTurn", "speak", "detect", "endTurn"] as const)
+    await engine.choose(role, models[role].chosen);
+}
 // What was given with --agent first, then what is on this computer: the page picks among them.
 const agents = [
   ...(values.agent

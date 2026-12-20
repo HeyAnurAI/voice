@@ -199,7 +199,10 @@ export class VoiceEngine {
     const part = name === null ? null : (this.pool[role].find((p) => p.name === name) ?? null);
     if (name !== null && !part) throw new Error(`No part named ${name} for ${role}.`);
     if (part === null && !OPTIONAL.has(role)) throw new Error(`${role} can't be left empty.`);
-    if (this.current(role)?.name === (part?.name ?? null)) return;
+    if (this.current(role)?.name === (part?.name ?? null)) {
+      await this.saveChoices();
+      return;
+    }
     const was = this.current(role);
     this.set(role, part);
     const key = STATUS[role];
