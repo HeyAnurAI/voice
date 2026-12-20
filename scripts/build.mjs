@@ -5,6 +5,7 @@
  *   node scripts/build.mjs
  */
 import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -18,7 +19,9 @@ import {
 import path from "node:path";
 
 rmSync("dist", { recursive: true, force: true });
-execFileSync("node_modules/.bin/tsc", ["-p", "tsconfig.build.json"], { stdio: "inherit" });
+// TypeScript's own script, run by this Node: the same on Windows, where .bin holds tsc.cmd.
+const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
+execFileSync(process.execPath, [tsc, "-p", "tsconfig.build.json"], { stdio: "inherit" });
 mkdirSync("dist/node/models", { recursive: true });
 copyFileSync("src/tap.worklet.js", "dist/tap.worklet.js");
 copyFileSync("src/talk/index.html", "dist/talk/index.html");
