@@ -5,6 +5,8 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+## 0.3.1 (2026-12-20)
+
 ### Fixed
 
 - `npx voice` works again: 0.3.0 was published without its `voice` command, which npm 12
