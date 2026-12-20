@@ -35,6 +35,8 @@ export default defineConfig({
       headless: true,
       provider: playwright({
         launchOptions: {
+          // In CI, the Chrome the machine already has: downloading Chromium took Windows 3.5 min.
+          ...(process.env.CI ? { channel: "chrome" } : {}),
           args: [
             "--use-fake-ui-for-media-stream",
             "--use-fake-device-for-media-stream",
