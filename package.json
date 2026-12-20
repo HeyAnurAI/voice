@@ -2,7 +2,7 @@
   "name": "@heyanurai/voice",
   "version": "0.2.0",
   "type": "module",
-  "description": "Voice conversations on your own computer: a turn-taking loop for the browser, and swappable hearing, speaking and voice-detection models that run in Node.",
+  "description": "Add voice conversations to your TypeScript app, as Pipecat does for Python: turn-taking, interruptions and spoken replies handled for you, with every speech model running locally.",
   "license": "Apache-2.0",
   "repository": "github:HeyAnurAI/voice",
   "packageManager": "pnpm@12.29.0",
