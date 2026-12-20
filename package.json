@@ -1,6 +1,6 @@
 {
   "name": "@heyanurai/voice",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "type": "module",
   "description": "Voice conversations on your own computer: a turn-taking loop for the browser, and swappable hearing, speaking and voice-detection models that run in Node.",
   "license": "Apache-2.0",
