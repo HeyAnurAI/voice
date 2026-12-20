@@ -326,10 +326,56 @@
       }
       select {
         width: 100%;
+        appearance: none;
         border: 1px solid var(--line);
         border-radius: 8px;
-        padding: 8px 10px;
-        background: var(--panel);
+        padding: 8px 32px 8px 10px;
+        background: var(--panel)
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238e8e93' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+          no-repeat right 11px center;
+        text-overflow: ellipsis;
+        cursor: pointer;
+        transition: border-color 0.12s ease;
+      }
+      select:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      /* One look for anything that can be pressed or typed in. */
+      select:hover:not(:disabled),
+      .btn:hover:not(:disabled),
+      form.composer input:hover {
+        border-color: var(--soft);
+      }
+      .btn.primary:hover:not(:disabled) {
+        opacity: 0.88;
+      }
+      select:focus-visible,
+      .btn:focus-visible,
+      input:focus-visible,
+      .tab:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      .agents label:hover {
+        background: var(--bg);
+      }
+      .agents input {
+        accent-color: var(--accent);
+        margin: 0;
+      }
+      input[type="checkbox"] {
+        accent-color: var(--accent);
+        width: 15px;
+        height: 15px;
+      }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 10.5px;
+        background: var(--bg);
+        padding: 1px 5px;
+        border-radius: 4px;
+        white-space: nowrap;
       }
       .agents {
         border: 1px solid var(--line);
@@ -340,8 +386,9 @@
         display: flex;
         gap: 10px;
         align-items: center;
-        padding: 9px 10px;
+        padding: 10px 12px;
         cursor: pointer;
+        transition: background 0.12s ease;
       }
       .agents label + label {
         border-top: 1px solid var(--line);
@@ -404,6 +451,10 @@
         height: 96px;
         overflow: auto;
         align-content: start;
+      }
+      #events .quiet {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        color: var(--faint);
       }
       #events span {
         color: var(--faint);
@@ -512,7 +563,7 @@
       </section>
       <footer>
         <div class="head">Events</div>
-        <div id="events"></div>
+        <div id="events"><div class="quiet">What happens shows here as it happens.</div></div>
       </footer>
     </main>
 

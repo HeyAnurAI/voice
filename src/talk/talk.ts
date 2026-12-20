@@ -244,6 +244,7 @@ function logEvent(e: ConversationEvent): void {
           ? `first words after ${secs(e.ms)}`
           : "";
   const events = $("events");
+  events.querySelector(".quiet")?.remove();
   events.append(el("div", {}, el("span", {}, stamp), el("em", {}, e.kind), what));
   while (events.children.length > 200) events.firstElementChild?.remove();
   events.scrollTop = events.scrollHeight;
