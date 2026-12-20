@@ -1,12 +1,17 @@
-import type { Models, Role, VoiceInfo } from "../catalog.ts";
-import type { VoiceEngine, VoiceNow } from "./engine.ts";
+import type { EngineStatus, Models, Role, VoiceInfo } from "../catalog.ts";
+import type { VoiceEngine } from "./engine.ts";
 
 /**
  * The engine's calls as a page makes them, over whatever carries them: an app's IPC,
  * or a JSON line each way (stdio.ts). Sound goes as base64 16-bit PCM at 16 kHz.
  */
 
-const OFF: VoiceNow = { hear: "none", speak: "none", turn: "none", on: false, progress: null };
+const OFF: EngineStatus = {
+  on: false,
+  progress: null,
+  parts: { hear: "none", hearTurn: "none", speak: "none", detect: "none" },
+  errors: {},
+};
 
 /** Sound at 16 kHz, one channel, 16-bit, from base64, as the page sends it. */
 export function pcmFrom(base64: string): Float32Array {
@@ -18,10 +23,10 @@ export function pcmFrom(base64: string): Float32Array {
 
 export function engineCalls(voice: () => VoiceEngine | null) {
   return {
-    status: async (): Promise<VoiceNow> => (await voice()?.look()) ?? OFF,
-    set: async ({ on }: { on: boolean }): Promise<VoiceNow> => {
+    status: async (): Promise<EngineStatus> => (await voice()?.status()) ?? OFF,
+    set: async ({ on }: { on: boolean }): Promise<EngineStatus> => {
       await voice()?.setOn(on);
-      return (await voice()?.look()) ?? OFF;
+      return (await voice()?.status()) ?? OFF;
     },
     warm: async (): Promise<Record<string, never>> => {
       await voice()?.warm();

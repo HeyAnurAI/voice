@@ -21,8 +21,9 @@ const BEFORE = 64;
  * sound is a person's voice, which loudness can't say. A door, a fan or the
  * murmur echo cancelling leaves is loud and not a voice.
  */
-/** `onnx`: the ONNX runtime for Node, by name or path; the one installed beside this package by default. */
-export function silero(onnx = "onnxruntime-node"): DetectingPart {
+/** `runtime`: the ONNX runtime for Node, by name or path; the one installed beside this package by default. */
+export function silero(options: { runtime?: string } = {}): DetectingPart {
+  const onnx = options.runtime ?? "onnxruntime-node";
   let session: Promise<Ort.InferenceSession> | null = null;
   const at = (dir: string) => path.join(dir, "silero-vad", SPEECH_FILE);
   return {

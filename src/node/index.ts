@@ -1,37 +1,30 @@
 /**
- * Voice in Node: the engine that runs the parts, the parts that come with it, and
- * ways to reach it from a page (calls.ts) or another process (stdio.ts).
+ * Voice in Node: the engine that runs the models, the models that come with this package,
+ * the server and agents behind `npx voice`, and ways to reach the engine from a page
+ * (`engineCalls`) or another process (`serveStdio`).
  */
-export {
-  VoiceEngine,
-  defaultVoiceDir,
-  type EngineOptions,
-  type VoicePart,
-  type VoiceStatus,
-  type VoiceNow,
-} from "./engine.ts";
-export type { Models, Role, RoleModels } from "../catalog.ts";
+export { VoiceEngine, defaultVoiceDir, type EngineOptions } from "./engine.ts";
+export type { EngineStatus, Models, PartState, Role, RoleModels } from "../catalog.ts";
 export type {
   DetectingPart,
-  PartDetails,
-  VoiceInfo,
   HearContext,
   HearingPart,
   Listener,
   PartContext,
+  PartDetails,
   ReadyContext,
   SpeakContext,
   SpeakingPart,
+  VoiceInfo,
 } from "./parts.ts";
-export { engineCalls, pcmFrom } from "./calls.ts";
-export { serveStdio } from "./stdio.ts";
-export { fetchTo, has, bytesIn } from "./fetch-to.ts";
-export { hasSpeech, VOICED } from "./parts.ts";
-export { silero } from "./models/silero.ts";
-export { moonshine, MOONSHINE_DIR } from "./models/moonshine.ts";
+export { appleSpeech } from "./models/apple.ts";
+export { moonshine } from "./models/moonshine.ts";
 export { parakeet } from "./models/parakeet.ts";
 export { phonon } from "./models/phonon.ts";
-export { appleSpeech, preferApple } from "./models/apple.ts";
+export { silero } from "./models/silero.ts";
+export { firstOf } from "./first-of.ts";
+export { engineCalls } from "./calls.ts";
+export { serveStdio } from "./stdio.ts";
 export { serve, defaultEngine, type ServeOptions, type VoiceServer } from "./server.ts";
 export { commandAgent } from "./command.ts";
 export {

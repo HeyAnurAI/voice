@@ -11,11 +11,11 @@ import {
   remoteEngine,
   type ConversationEvent,
   type EngineCall,
-  type Measures,
   type Models,
+  type TurnNumbers,
   type Role,
   type RoleModels,
-  type VoiceNow,
+  type EngineStatus,
 } from "../index.ts";
 import { LOGO_HEIGHTS, logoDots } from "../logo.ts";
 
@@ -45,7 +45,7 @@ const fillerList = () =>
     .filter(Boolean)
     .map((f) => (/[.!?]$/.test(f) ? f : `${f}.`));
 
-const turns: Measures["turn"][] = [];
+const turns: TurnNumbers[] = [];
 const conversation = new Conversation({
   engine,
   agent: remoteAgent("/agent"),
@@ -56,12 +56,11 @@ const conversation = new Conversation({
   ...(kept.get("microphone") ? { microphone: kept.get("microphone") ?? "" } : {}),
   ...(kept.get("speaker") ? { speaker: kept.get("speaker") ?? "" } : {}),
   onEvent: (e) => {
+    if (e.kind === "turn") {
+      turns.push(e);
+      renderMetrics();
+    }
     logEvent(e);
-  },
-  onMeasure: (name, data) => {
-    if (name !== "turn") return;
-    turns.push(data as Measures["turn"]);
-    renderMetrics();
   },
 });
 
@@ -244,11 +243,11 @@ function renderMetrics(): void {
       {},
       el("td", {}, String(i + 1)),
       cell(t.ms),
-      cell(t.pause_ms),
-      cell(t.hear_ms),
-      cell(t.agent_ms),
-      cell(t.first_words_ms),
-      cell(t.voice_ms),
+      cell(t.pauseMs),
+      cell(t.hearMs),
+      cell(t.agentMs),
+      cell(t.firstWordsMs),
+      cell(t.voiceMs),
     ),
   );
   $("metrics").replaceChildren(
@@ -264,6 +263,8 @@ function renderMetrics(): void {
 renderMetrics();
 
 function logEvent(e: ConversationEvent): void {
+  // The metrics tab has the timings; idle says nothing a reader needs.
+  if (e.kind === "idle" || e.kind === "turn" || e.kind === "hearing") return;
   const time = new Date(e.at);
   const stamp = `${time.toLocaleTimeString([], { hour12: false })}.${String(time.getMilliseconds()).padStart(3, "0").slice(0, 2)}`;
   const what =
@@ -271,9 +272,11 @@ function logEvent(e: ConversationEvent): void {
       ? `"${e.text}"`
       : e.kind === "step"
         ? e.text
-        : e.kind === "words"
-          ? `first words after ${secs(e.ms)}`
-          : "";
+        : e.kind === "error"
+          ? e.message
+          : e.kind === "words"
+            ? `first words after ${secs(e.ms)}`
+            : "";
   const events = $("events");
   events.querySelector(".quiet")?.remove();
   events.append(el("div", {}, el("span", {}, stamp), el("em", {}, e.kind), what));
@@ -378,7 +381,7 @@ const NONE: Partial<Record<Role, string>> = {
 };
 const mb = (bytes?: number) => (bytes ? `${String(Math.round(bytes / 1e6))} MB` : "");
 
-function renderModels(models: Models, now: VoiceNow | null): void {
+function renderModels(models: Models, now: EngineStatus | null): void {
   for (const role of ROLES) {
     const r: RoleModels = models[role];
     const select = $<HTMLSelectElement>(`model-${role}`);
@@ -522,15 +525,17 @@ async function refresh(): Promise<void> {
     $("status").textContent = "Can't reach the server";
     return;
   }
-  const getting = [now.hear, now.speak, now.turn].includes("getting");
-  $<HTMLButtonElement>("talk").disabled = now.hear !== "ready";
-  dot.dataset.state = getting ? "getting" : now.hear === "ready" ? "ready" : "";
+  const { parts, errors } = now;
+  const getting = Object.values(parts).includes("getting");
+  $<HTMLButtonElement>("talk").disabled = parts.hear !== "ready";
+  dot.dataset.state = getting ? "getting" : parts.hear === "ready" ? "ready" : "";
+  // What isn't ready says why, where the engine knows.
   $("status").textContent = getting
     ? `Getting models${now.progress !== null ? ` · ${String(Math.round(now.progress * 100))}%` : "…"}`
-    : now.hear !== "ready"
-      ? "Hearing isn't ready"
-      : now.speak !== "ready"
-        ? "Replies shown, not said"
+    : parts.hear !== "ready"
+      ? `Hearing isn't ready${errors.hear ? `: ${errors.hear}` : ""}`
+      : parts.speak !== "ready"
+        ? `Replies shown, not said${errors.speak ? `: ${errors.speak}` : ""}`
         : "Models ready";
   if (getting || !models) models = await engine.models().catch(() => models);
   if (models) renderModels(models, now);

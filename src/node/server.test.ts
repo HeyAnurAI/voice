@@ -75,12 +75,12 @@ describe("the server", () => {
     const page = await fetch(url, { headers: { cookie } });
     expect(page.status).toBe(200);
     expect(await page.text()).toContain('src="/lib/talk/talk.js"');
-    let now = { hear: "" };
-    for (let i = 0; i < 50 && now.hear !== "ready"; i++) {
-      now = (await (await post(`${url}engine/status`, {})).json()) as { hear: string };
-      if (now.hear !== "ready") await new Promise((r) => setTimeout(r, 20));
+    let now = { parts: { hear: "" } };
+    for (let i = 0; i < 50 && now.parts.hear !== "ready"; i++) {
+      now = (await (await post(`${url}engine/status`, {})).json()) as { parts: { hear: string } };
+      if (now.parts.hear !== "ready") await new Promise((r) => setTimeout(r, 20));
     }
-    expect(now.hear).toBe("ready");
+    expect(now.parts.hear).toBe("ready");
     const heard = (await (await post(`${url}engine/hear`, { pcm: "AAAA" })).json()) as {
       text: string;
     };

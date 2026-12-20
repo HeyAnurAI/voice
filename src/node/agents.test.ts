@@ -53,20 +53,44 @@ describe("Claude Code as the agent", () => {
   it("starts one session, goes on in it, on the model and effort picked", async () => {
     const claude = claudeCodeAgent();
     expect(claude.defaults).toEqual({ model: "haiku", effort: "low" });
-    const first = await run(claude.agent("hi", { signal, model: "haiku", effort: "low" }));
+    const first = await run(
+      claude.agent("hi", {
+        signal,
+        messages: [],
+        conversationId: "c",
+        model: "haiku",
+        effort: "low",
+      }),
+    );
     const id = /--session-id (\S+)/.exec(first)?.[1];
     expect(id).toMatch(/^[0-9a-f-]{36}$/);
     expect(first).toContain("--model haiku --effort low");
-    const second = await run(claude.agent("again", { signal, model: "opus", effort: "max" }));
+    const second = await run(
+      claude.agent("again", {
+        signal,
+        messages: [],
+        conversationId: "c",
+        model: "opus",
+        effort: "max",
+      }),
+    );
     expect(second).toContain(`--resume ${id ?? ""}`);
     expect(second).toContain("--model opus --effort max");
   });
 
   it("gives its own default for what isn't picked, and never a name a shell would read", async () => {
     const claude = claudeCodeAgent();
-    expect(await run(claude.agent("hi", { signal }))).not.toContain("--model");
+    expect(
+      await run(claude.agent("hi", { signal, messages: [], conversationId: "c" })),
+    ).not.toContain("--model");
     const sneaky = await run(
-      claude.agent("hi", { signal, model: "haiku; touch /tmp/x", effort: "$(id)" }),
+      claude.agent("hi", {
+        signal,
+        messages: [],
+        conversationId: "c",
+        model: "haiku; touch /tmp/x",
+        effort: "$(id)",
+      }),
     );
     expect(sneaky).not.toContain("--model");
     expect(sneaky).not.toContain("--effort");
@@ -80,7 +104,15 @@ describe("Codex as the agent", () => {
       { name: "fast-one", label: "Fast One", efforts: ["low", "high"] },
     ]);
     expect(codex.defaults).toEqual({ model: "fast-one", effort: "low" });
-    const said = await run(codex.agent("hi", { signal, model: "fast-one", effort: "high" }));
+    const said = await run(
+      codex.agent("hi", {
+        signal,
+        messages: [],
+        conversationId: "c",
+        model: "fast-one",
+        effort: "high",
+      }),
+    );
     expect(said).toBe("exec -m fast-one -c model_reasoning_effort=high -");
   });
 });
@@ -107,9 +139,9 @@ describe("Claude Code's session over a conversation", () => {
     setTimeout(() => {
       stop.abort();
     }, 200);
-    await run(claude.agent("first", { signal: stop.signal }));
+    await run(claude.agent("first", { signal: stop.signal, messages: [], conversationId: "c" }));
     process.env.VOICE_TEST_SLEEP = "0";
-    const said = await run(claude.agent("second", { signal }));
+    const said = await run(claude.agent("second", { signal, messages: [], conversationId: "c" }));
     expect(said).toContain("--resume");
   });
 
@@ -122,10 +154,10 @@ describe("Claude Code's session over a conversation", () => {
     setTimeout(() => {
       stop.abort();
     }, 200);
-    await run(claude.agent("first", { signal: stop.signal }));
+    await run(claude.agent("first", { signal: stop.signal, messages: [], conversationId: "c" }));
     process.env.VOICE_TEST_SLEEP = "0";
     process.env.VOICE_TEST_NOSESSION = "1";
-    const said = await run(claude.agent("second", { signal }));
+    const said = await run(claude.agent("second", { signal, messages: [], conversationId: "c" }));
     delete process.env.VOICE_TEST_NOSESSION;
     expect(said).toContain("--session-id");
     expect(said).not.toContain("couldn't answer");
@@ -136,7 +168,10 @@ describe("Claude Code's session over a conversation", () => {
     process.env.VOICE_TEST_LOG = log;
     process.env.VOICE_TEST_SLEEP = "0.4";
     const claude = claudeCodeAgent();
-    await Promise.all([run(claude.agent("one", { signal })), run(claude.agent("two", { signal }))]);
+    await Promise.all([
+      run(claude.agent("one", { signal, messages: [], conversationId: "c" })),
+      run(claude.agent("two", { signal, messages: [], conversationId: "c" })),
+    ]);
     expect(runs()).toEqual(["new", "end", "resume", "end"]);
   });
 });

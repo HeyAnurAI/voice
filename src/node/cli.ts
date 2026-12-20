@@ -70,7 +70,7 @@ process.stdout.write(`Agents: ${agents.map((a) => a.label).join(", ")}. Pick one
 // The models' download, in tens, until they are all here.
 let said = -1;
 const watch = setInterval(() => {
-  void engine.look().then((now) => {
+  void engine.status().then((now) => {
     if (now.progress === null) {
       if (said !== -1) process.stdout.write("The voice models are here.\n");
       clearInterval(watch);

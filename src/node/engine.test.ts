@@ -79,7 +79,7 @@ describe("a voice folder shared by two apps", () => {
     await connect.setOn(true);
     await connect.fetchBehind();
     expect(fetched).toBe(0);
-    expect(connect.status().hear).toBe("ready");
+    expect((await connect.status()).parts.hear).toBe("ready");
   });
 });
 
@@ -105,12 +105,12 @@ describe("a download's progress", () => {
     });
     await engine.setOn(true);
     await new Promise((r) => setTimeout(r, 20));
-    const now = await engine.look();
-    expect(now.hear).toBe("getting");
+    const now = await engine.status();
+    expect(now.parts.hear).toBe("getting");
     expect(now.progress).toBeCloseTo(0.5, 1);
     finish();
     await engine.fetchBehind();
-    expect((await engine.look()).progress).toBeNull();
+    expect((await engine.status()).progress).toBeNull();
   });
 
   it("is unknown, not a division by nothing, when no part says its size", async () => {
@@ -123,7 +123,7 @@ describe("a download's progress", () => {
     const engine = new VoiceEngine({ dir, hear: slow, speak: part("speak") });
     await engine.setOn(true);
     await new Promise((r) => setTimeout(r, 20));
-    expect((await engine.look()).progress).toBeNull();
+    expect((await engine.status()).progress).toBeNull();
     finish();
   });
 });
@@ -140,22 +140,27 @@ describe("an engine with one part that hears", () => {
       },
     };
     const engine = new VoiceEngine({ dir, hear: one, speak: part("speak") });
-    expect(engine.status().turn).toBe("none");
+    expect((await engine.status()).parts.hearTurn).toBe("none");
     await engine.setOn(true);
     await engine.fetchBehind();
-    expect(engine.status()).toEqual({ hear: "ready", speak: "ready", turn: "ready" });
+    expect((await engine.status()).parts).toEqual({
+      hear: "ready",
+      hearTurn: "ready",
+      speak: "ready",
+      detect: "ready",
+    });
     expect(await engine.hear(new Float32Array(16_000), { turn: true })).toBe("zoom in");
     expect(heard).toEqual([dir]);
   });
 });
 
 describe("where the models are kept", () => {
-  it("is the computer's own place for app data, shared by every app, when none is given", () => {
+  it("is the computer's own place for app data, shared by every app, when none is given", async () => {
     const at = defaultVoiceDir();
     expect(path.basename(at)).toBe("heyanurai-voice");
     if (process.platform === "darwin") expect(at).toContain("Application Support");
     const engine = new VoiceEngine({ hear: part("hear"), speak: part("speak") });
-    expect(engine.status().hear).toBe("none");
+    expect((await engine.status()).parts.hear).toBe("none");
   });
 });
 
@@ -220,14 +225,14 @@ describe("choosing models", () => {
     const engine = new VoiceEngine({ dir: dirOf(), hear: slow, speak, choices: { hear: [fast] } });
     await engine.setOn(true);
     await new Promise((r) => setTimeout(r, 10));
-    expect(engine.status().hear).toBe("getting");
+    expect((await engine.status()).parts.hear).toBe("getting");
     await engine.choose("hear", "fast");
     finishSlow();
     await new Promise((r) => setTimeout(r, 10));
-    expect(engine.status().hear).toBe("none");
+    expect((await engine.status()).parts.hear).toBe("none");
     failFast(new Error("offline"));
     await new Promise((r) => setTimeout(r, 10));
-    expect(engine.status().hear).toBe("none");
+    expect((await engine.status()).parts.hear).toBe("none");
   });
 
   it("gives the speaking part's voices", () => {

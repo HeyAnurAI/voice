@@ -247,8 +247,9 @@ async function load(dir: string, onnx: string): Promise<Loaded> {
  * (2026-12-15): as right or better where they differed ("meant", "timeline", "under
  * load"), and a turn in about 0.15 s where Whisper took 2.4 s on the same Mac.
  */
-/** `onnx`: the ONNX runtime for Node, by name or path; the one installed beside this package by default. */
-export function parakeet(onnx = "onnxruntime-node"): HearingPart {
+/** `runtime`: the ONNX runtime for Node, by name or path; the one installed beside this package by default. */
+export function parakeet(options: { runtime?: string } = {}): HearingPart {
+  const onnx = options.runtime ?? "onnxruntime-node";
   let loaded: Promise<Loaded> | null = null;
   const at = (dir: string) => path.join(dir, TURN_DIR);
   return {

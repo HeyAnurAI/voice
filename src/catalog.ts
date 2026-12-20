@@ -3,11 +3,22 @@
  * and its voices. Types only.
  */
 
-export type VoicePart = "ready" | "getting" | "none";
-/** `turn` is the surer model a turn is acted on: until it is here, the quick one hears turns too. */
-export type VoiceStatus = { hear: VoicePart; speak: VoicePart; turn: VoicePart };
-/** With the switch, and how much of the download is here (0 to 1) while it comes. */
-export type VoiceNow = VoiceStatus & { on: boolean; progress: number | null };
+/** A part's state: ready, its files coming, or not ready. */
+export type PartState = "ready" | "getting" | "none";
+
+/** The engine as a page shows it. */
+export type EngineStatus = {
+  on: boolean;
+  /** How much of a download is here (0 to 1) while one comes; null otherwise. */
+  progress: number | null;
+  /**
+   * Each role's part. Until `hearTurn`'s is ready, `hear`'s hears turns too; a role left empty
+   * is "ready", as there is nothing to wait for.
+   */
+  parts: Record<Role, PartState>;
+  /** Why a role's part isn't ready, where getting it ready failed. */
+  errors: Partial<Record<Role, string>>;
+};
 
 /** The engine's four places for a part. `hearTurn` and `detect` may be empty. */
 export type Role = "hear" | "hearTurn" | "speak" | "detect";
@@ -18,8 +29,8 @@ export type RoleModels = {
   chosen: string | null;
   /** Whether it may be empty: the turn heard by `hear`, voices told by loudness. */
   optional: boolean;
-  /** The chosen part: ready, its files coming, or not ready. */
-  state: VoicePart;
+  /** The chosen part's state. */
+  state: PartState;
   options: {
     name: string;
     label: string;

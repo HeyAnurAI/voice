@@ -170,7 +170,7 @@ describe("what a conversation keeps and tells", () => {
     expect(agent?.settled).toBe(agent?.text.length);
     expect(agent?.ms).toBeGreaterThanOrEqual(0);
     expect(agent?.interrupted).toBeUndefined();
-    expect(events.slice(0, 3)).toEqual(["heard", "asked", "words"]);
+    expect(events.filter((k) => k !== "started").slice(0, 3)).toEqual(["heard", "asked", "words"]);
     expect(events).toEqual(expect.arrayContaining(["step", "speaking"]));
   });
 
@@ -289,6 +289,63 @@ describe("starting and stopping, however they overlap", () => {
     expect(conv.get().on).toBe(false);
     navigator.mediaDevices.getUserMedia = real;
     await conv.start();
+    expect(conv.get().on).toBe(true);
+  });
+});
+
+describe("what the agent is given, and what it can't do", () => {
+  it("gives the agent the conversation so far, this line last, under one id", async () => {
+    const seen: { lines: string[]; id: string }[] = [];
+    const { conv } = talk((_line, turn) => {
+      seen.push({
+        lines: turn.messages.map((m) => `${m.role}: ${m.text}`),
+        id: turn.conversationId,
+      });
+      return "Noted.";
+    });
+    await conv.start();
+    await conv.send("first");
+    await until(() => conv.get().phase === "listening" && conv.get().messages.length === 2);
+    await conv.send("second");
+    await until(() => conv.get().phase === "listening" && conv.get().messages.length === 4);
+    expect(seen[1]?.lines).toEqual(["user: first", "agent: Noted.", "user: second"]);
+    expect(seen[0]?.id).toBe(seen[1]?.id);
+    expect(seen[0]?.id).toBe(conv.id);
+  });
+
+  it("says why when the agent can't answer, and keeps it as an error", async () => {
+    const errors: string[] = [];
+    const { conv, said } = talk(
+      async function* () {
+        yield { kind: "error", message: "not signed in" };
+      },
+      {
+        onEvent: (e) => {
+          if (e.kind === "error") errors.push(e.message);
+        },
+      },
+    );
+    await conv.start();
+    await conv.send("hello");
+    await until(() => conv.get().phase === "listening" && conv.get().messages.length === 2);
+    expect(errors).toEqual(["not signed in"]);
+    expect(said).toContain("The agent couldn't answer: not signed in");
+    expect(conv.get().messages.at(-1)).toMatchObject({ role: "agent", error: true });
+  });
+
+  it('asks the agent even "goodbye" when commands are off', async () => {
+    let asked = "";
+    const { conv } = talk(
+      (line) => {
+        asked = line;
+        return "See you.";
+      },
+      { commands: false },
+    );
+    await conv.start();
+    await conv.send("goodbye");
+    await until(() => asked !== "");
+    expect(asked).toBe("goodbye");
     expect(conv.get().on).toBe(true);
   });
 });
