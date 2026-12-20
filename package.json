@@ -1,0 +1,37 @@
+{
+  "name": "@heyanurai/voice",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Voice conversations on your own computer: a turn-taking loop for the browser, and swappable hearing, speaking and voice-detection models that run in Node.",
+  "license": "Apache-2.0",
+  "repository": "github:HeyAnurAI/voice",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "tsc && vitest run",
+    "test:browser": "vitest run --config vitest.browser.config.ts",
+    "format": "prettier --write ."
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node/index.ts",
+    "./tap.worklet.js": "./src/tap.worklet.js",
+    "./apple-hear.swift": "./src/node/apple-hear.swift"
+  },
+  "dependencies": {
+    "@huggingface/tokenizers": "0.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@vitest/browser-playwright": "5.1.2",
+    "onnxruntime-node": "1.31.1",
+    "playwright": "1.66.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

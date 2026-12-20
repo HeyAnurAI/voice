@@ -1,0 +1,65 @@
+/**
+ * A voice's parts, each behind one shape, so the model under any of them can be
+ * changed alone and the rest never knows (2026-12-08). A part says how it
+ * gets ready (its files, fetched behind the app) and does its one job. Hearing and
+ * speaking are streams: a part that can't stream yet gives everything at the end,
+ * through the same calls, and one that can needs nothing else changed.
+ */
+
+/** Where a part keeps its files: the engine's folder, shared by its parts. */
+export type PartContext = { dir: string };
+
+export type ReadyContext = PartContext & {
+  /** Say a fetch has started, so the app can show its progress. */
+  fetching: () => void;
+  /** Ends a fetch under way: voice was switched off. */
+  signal?: AbortSignal;
+};
+
+/** Get ready: fetch what it needs into `dir`, if it isn't there. */
+type Ready = (context: ReadyContext) => Promise<void>;
+
+/** Hearing: sound in, words out. */
+export type HearingPart = {
+  name: string;
+  /** About how much it fetches, for a download's progress; nothing for a part that fetches nothing. */
+  bytes?: number;
+  ready: Ready;
+  /** What was said in sound at 16 kHz, one channel. */
+  hear: (pcm: Float32Array, context: HearContext) => Promise<string>;
+  /** Load it now, so the first thing said isn't kept waiting on that. */
+  warm?: (context: PartContext) => Promise<void>;
+};
+
+/** Speaking: words in, sound out. */
+export type SpeakingPart = {
+  name: string;
+  bytes?: number;
+  ready: Ready;
+  /** The text as speech, given to `context.piece` as it is made. */
+  speak: (text: string, context: SpeakContext) => Promise<void>;
+};
+
+/** How sure each 32 ms is a voice (0 to 1), for sound that follows what it was last given. */
+export type Listener = (pcm: Float32Array) => Promise<number[]>;
+
+/** Voice detection: whether sound is a person's voice, which loudness can't say. */
+export type DetectingPart = {
+  name: string;
+  bytes?: number;
+  ready: Ready;
+  /** A listener from quiet: it remembers what it heard, so one is kept per stretch of sound. */
+  listener: (context: PartContext) => Listener;
+};
+
+export type HearContext = PartContext & {
+  /** Told the words as they come, for a part that hears as the person speaks. */
+  soFar?: (words: string) => void;
+};
+
+export type SpeakContext = PartContext & {
+  /** Given each stretch of sound (a WAV) as it is made, in order; the whole is not given again. */
+  piece: (wav: Uint8Array) => void;
+  /** Which of the part's voices, by name; its own first choice when left out or unknown. */
+  voice?: string;
+};

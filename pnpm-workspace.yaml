@@ -1,0 +1,3 @@
+allowBuilds:
+  # Its install script only fetches GPU builds; the Mac library ships in the package.
+  onnxruntime-node: false

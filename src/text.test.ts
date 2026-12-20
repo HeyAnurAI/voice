@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import {
+  levelShown,
+  interrupts,
+  namesFixed,
+  firstClause,
+  sentencesIn,
+  spokenText,
+  unfinished,
+  closing,
+  madeUp,
+} from "./text.ts";
+
+describe("a conversation's words", () => {
+  it("cuts a reply into whole sentences as it is written, keeping the unfinished end", () => {
+    expect(sentencesIn("It's for founders. And product peo")).toEqual({
+      whole: ["It's for founders."],
+      rest: "And product peo",
+    });
+    expect(sentencesIn("Still writing")).toEqual({ whole: [], rest: "Still writing" });
+    expect(sentencesIn("One. Two! Three? ").whole).toEqual(["One.", "Two!", "Three?"]);
+  });
+
+  it("says a reply's first clause before its sentence ends, once it is long enough", () => {
+    expect(firstClause("I moved the launch plan under Marketing, and mar")).toEqual({
+      clause: "I moved the launch plan under Marketing,",
+      rest: "and mar",
+    });
+    // Too short to say alone: the next break is the one.
+    expect(firstClause("Sure, here is what I found: two")?.clause).toBe(
+      "Sure, here is what I found:",
+    );
+    // The word after the break hasn't begun, or it's a number's comma.
+    expect(firstClause("I moved the launch plan under Marketing,")).toBeNull();
+    expect(firstClause("It costs about 1,000 dollars a")).toBeNull();
+  });
+
+  it("speaks a reply's words, not its Markdown, code or emoji", () => {
+    expect(spokenText("Assets ⇉ and the cut ✋ ◐")).toBe("Assets and the cut");
+    expect(spokenText("**Done.** See [the doc](https://x.y) 🎉\n```js\nconst a = 1\n```")).toBe(
+      "Done. See the doc",
+    );
+  });
+
+  it("is interrupted by the person's own words, never by its own or by a backchannel", () => {
+    const reply =
+      "There are six risks on the map. The biggest is the build slipping past the freeze.";
+    expect(interrupts("okay", reply)).toBe(false);
+    expect(interrupts("mm yeah right", reply)).toBe(false);
+    // The reply leaking back into the microphone.
+    expect(interrupts("the biggest is the build slipping", reply)).toBe(false);
+    expect(interrupts("wait, go back to pricing", reply)).toBe(true);
+    // One stray word of their own is not enough.
+    expect(interrupts("okay pricing", reply)).toBe(false);
+    // Unless it is one that stops things by itself.
+    expect(interrupts("stop", reply)).toBe(true);
+    expect(interrupts("okay wait", reply)).toBe(true);
+    // "It" is a word of theirs like any other: "fold it" is two.
+    expect(interrupts("Fold it.", reply)).toBe(true);
+    // Heard enough: "it" is in most replies, so "got it" stops it as a whole.
+    const withIt = "It moved under Marketing, and it is marked high priority.";
+    expect(interrupts("Okay, got it.", withIt)).toBe(true);
+    expect(interrupts("Understood.", withIt)).toBe(true);
+    // Unless the reply says it, and it is leaking back.
+    expect(interrupts("got it", "Got it, I'll move it now.")).toBe(false);
+  });
+
+  it("puts a misheard box name right from the map, and leaves ordinary words alone", () => {
+    const names = ["Waitlist email", "Direct outreach", "Launch day", "Goal", "Risks"];
+    expect(namesFixed("Tell me more about weightless d-mail", names)).toBe(
+      "Tell me more about Waitlist email",
+    );
+    expect(namesFixed("Tell me more about Wagless Dmail.", names)).toBe(
+      "Tell me more about Waitlist email.",
+    );
+    // As it was really misheard (2026-12-08).
+    expect(namesFixed("Can you plan out the actions for weightless to humail?", names)).toBe(
+      "Can you plan out the actions for Waitlist email?",
+    );
+    // Heard right, or nothing like a name: untouched.
+    expect(namesFixed("plan the waitlist email", names)).toBe("plan the waitlist email");
+    expect(namesFixed("what should we do about pricing today", names)).toBe(
+      "what should we do about pricing today",
+    );
+    // A short name is never guessed at: "goal" and "gold" are both words.
+    expect(namesFixed("go for gold", names)).toBe("go for gold");
+  });
+
+  it("knows a line that stops mid-thought from one that is done", () => {
+    expect(unfinished("Tell me more about")).toBe(true);
+    expect(unfinished("Zoom in")).toBe(false);
+    expect(unfinished("Carry on.")).toBe(false);
+    expect(unfinished("Expand this")).toBe(false);
+    expect(unfinished("Undo that.")).toBe(false);
+    expect(unfinished("I was thinking about the launch and that")).toBe(true);
+    expect(unfinished("Put the note in")).toBe(true);
+    expect(unfinished("to")).toBe(true);
+    expect(unfinished("Tell me more about the beta launch.")).toBe(false);
+    expect(unfinished("Yes")).toBe(false);
+  });
+});
+
+describe("words made up from noise", () => {
+  it("knows the lines hearing invents in a murmur, and no real request", () => {
+    expect(madeUp("Thank you.")).toBe(true);
+    expect(madeUp("Okay.")).toBe(true);
+    expect(madeUp("Thanks for watching!")).toBe(true);
+    expect(madeUp("Okay, delete pricing.")).toBe(false);
+    expect(madeUp("Yes.")).toBe(false);
+    expect(closing("Done.")).toBe(true);
+    expect(closing(" OK")).toBe(true);
+    expect(closing("Done, but the call is still blocked.")).toBe(false);
+    expect(closing("That box isn't on the map.")).toBe(false);
+    expect(interrupts("Thank you.", "Launch day has four tasks.")).toBe(false);
+    expect(interrupts("Thank you, now zoom out.", "Launch day has four tasks.")).toBe(true);
+  });
+});
+
+describe("the mic's level on the meter", () => {
+  it("moves only when the scaled level changes enough, so quiet ticks change nothing", () => {
+    expect(levelShown(0.01, 0)).toBe(0.06);
+    expect(levelShown(0.01, 0.06)).toBeNull();
+    expect(levelShown(0.012, 0.06)).toBeNull();
+    expect(levelShown(0.5, 0.06)).toBe(1);
+    expect(levelShown(0, 0.06)).toBe(0);
+  });
+});

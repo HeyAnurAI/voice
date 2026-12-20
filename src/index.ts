@@ -1,0 +1,36 @@
+/**
+ * Voice conversations, for a page: the turn-taking loop (`Conversation`), what it is
+ * given (an `Engine` that hears and speaks, an `Agent` that answers), and the word
+ * rules it runs on. The models themselves run in Node: `@heyanurai/voice/node`.
+ */
+export {
+  Conversation,
+  type Agent,
+  type Answer,
+  type ConversationOptions,
+  type ConversationState,
+  type Engine,
+  type HearOptions,
+  type ListenOptions,
+  type Measures,
+  type Phase,
+  type ReplyEvent,
+  type SpeakOptions,
+  type Turn,
+} from "./conversation.ts";
+export { remoteEngine, type EngineCall, type EngineWire } from "./remote.ts";
+export { ReplyFeed } from "./feed.ts";
+export { FILLERS } from "./fillers.ts";
+export { localCommand, type LocalCommand } from "./local.ts";
+export type { TurnNumbers } from "./timing.ts";
+export {
+  closing,
+  firstClause,
+  interrupts,
+  madeUp,
+  namesFixed,
+  sentencesIn,
+  spokenText,
+  unfinished,
+} from "./text.ts";
+export { VOICES, DEFAULT_VOICE, voiceNamed, type VoiceChoice } from "./voices.ts";

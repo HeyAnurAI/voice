@@ -1,0 +1,191 @@
+/**
+ * What a conversation's words are taken to mean: whether a line is finished, whether
+ * words over a reply interrupt it, a reply cut into what can be said. No sound here.
+ */
+
+/**
+ * The meter's level for the mic's sound, or null when the meter would barely move: it was
+ * compared unscaled against the scaled level, so voice state changed every tick (2026-12-10).
+ */
+export function levelShown(raw: number, was: number): number | null {
+  const shown = Math.min(1, raw * 6);
+  return Math.abs(shown - was) > 0.02 ? shown : null;
+}
+/** Small sounds that are not a turn of their own, and never an interruption. */
+const BACKCHANNEL = new Set(
+  "hey hi hello ok okay yeah yes yep yup mm mhm hmm hm uh um ah oh right sure cool nice great thanks".split(
+    " ",
+  ),
+);
+export const words = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}' ]+/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+export const real = (s: string) => words(s).filter((w) => !BACKCHANNEL.has(w));
+/** Sounds that are not words at all: alone, they are not a turn. "Yes" and "okay" are: they answer a question. */
+export const FILLER = new Set("um uh hmm hm mm mhm ah oh er erm".split(" "));
+export const said = (s: string) => words(s).filter((w) => !FILLER.has(w));
+/** Words a sentence doesn't end on: heard last, the person is still going, however long the pause. */
+const UNFINISHED = new Set(
+  "about to the a an and or but of for with on in at from by into that which is are was my our your their this these so because if then than as like".split(
+    " ",
+  ),
+);
+/** Verbs these words finish instead of leaving open: "zoom in", "carry on". */
+const WITH = new Set(
+  "zoom go turn switch carry hold move log sign fill check drill come scroll keep".split(" "),
+);
+/** A line that stops mid-thought: "tell me more about". "Zoom in" and "delete that" don't. */
+export const unfinished = (line: string) => {
+  const said = words(line);
+  const last = said.at(-1) ?? "";
+  if (!UNFINISHED.has(last)) return false;
+  if (WITH.has(said.at(-2) ?? "")) return false;
+  // A short order that ends on what it points at: "expand this", "undo that".
+  return !((last === "this" || last === "that" || last === "these") && said.length <= 4);
+};
+/** One word that is no turn by itself: a scrap of something said over a reply, as "to". */
+export const scrap = (line: string) => words(line).length === 1 && unfinished(line);
+/** What the turn's hearing makes up from faint noise: believed only when the captions heard words too. */
+const MADE_UP = new Set(
+  "thank you|thanks|thank you very much|thanks for watching|thank you for watching|okay|ok|bye|goodbye|you|so".split(
+    "|",
+  ),
+);
+export const madeUp = (line: string) => MADE_UP.has(words(line).join(" "));
+/** A reply's closing word after its step: "Done.", "OK." */
+export const closing = (text: string) => /^\s*(done|ok|okay)?[.!]?\s*$/i.test(text);
+/** Words that stop a reply by themselves. */
+const STOPPERS = new Set("stop wait pause enough cancel quiet no".split(" "));
+/** What a person says to mean "that's all I needed": it stops a reply, though its words are common ones. */
+const HEARD_ENOUGH = ["got it", "understood", "i understand", "that's enough", "makes sense"];
+
+const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++)
+      next[j] = Math.min(
+        (row[j] ?? 0) + 1,
+        (next[j - 1] ?? 0) + 1,
+        (row[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    row = next;
+  }
+  return row[b.length] ?? 0;
+}
+
+/**
+ * What was heard, with a box's name put right where the words sound like one and
+ * aren't it: "weightless d-mail" on a map with Waitlist email. Only a name of
+ * some length, starting with the same letter and mostly the same letters, so
+ * ordinary words are left as they were heard.
+ */
+export function namesFixed(heard: string, names: readonly string[]): string {
+  const spoken = heard.split(/\s+/).filter(Boolean);
+  let best: { from: number; to: number; name: string; like: number } | null = null;
+  for (const name of names) {
+    const want = letters(name);
+    const count = name.split(/\s+/).length;
+    // Too short to guess at, or already said right.
+    if (want.length < 8 || letters(heard).includes(want)) continue;
+    for (const n of [count, count + 1, count - 1, count + 2])
+      for (let from = 0; n > 0 && from + n <= spoken.length; from++) {
+        const got = letters(spoken.slice(from, from + n).join(""));
+        if (got[0] !== want[0]) continue;
+        const byLetters = 1 - distance(got, want) / Math.max(got.length, want.length);
+        // How it sounds, roughly: its consonants in order. "Weightless to humail" and
+        // "waitlist email" share nearly all of theirs.
+        const a = sounds(got);
+        const b = sounds(want);
+        const bySound = b.length >= 5 ? 1 - distance(a, b) / Math.max(a.length, b.length) : 0;
+        const like = Math.max(byLetters, bySound >= 0.72 && byLetters >= 0.4 ? bySound : 0);
+        if (like >= 0.58 && like > (best?.like ?? 0)) best = { from, to: from + n, name, like };
+      }
+  }
+  if (!best) return heard;
+  const end = /[.,!?]+$/.exec(spoken[best.to - 1] ?? "")?.[0] ?? "";
+  return [...spoken.slice(0, best.from), best.name + end, ...spoken.slice(best.to)].join(" ");
+}
+
+/** A word's consonants in order, like sounds made one: what is left of a name when it is misheard. */
+const sounds = (s: string) =>
+  s
+    .replace(/[aeiouyh]/g, "")
+    .replace(/gh?/g, "")
+    .replace(/[dt]+/g, "t")
+    .replace(/[sz]+/g, "s")
+    .replace(/[ckq]+/g, "k")
+    .replace(/(.)\1+/g, "$1");
+
+/** A reply as it should sound, not look: Markdown's marks, code and emoji out. */
+export function spokenText(text: string): string {
+  return (
+    text
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/[*_`#>|]+/g, "")
+      .replace(/\p{Extended_Pictographic}/gu, "")
+      // Status and plan signs that aren't emoji, so they're never read aloud (38.29, 38.18).
+      .replace(/[◌◐⇉]/gu, "")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
+}
+
+/**
+ * A reply's first clause, when it is long enough to say on its own: up to a comma, colon,
+ * semicolon or dash with at least four words before it and the next word begun. Said before
+ * its sentence ends, the reply starts sooner; null when `text` has none yet.
+ */
+export function firstClause(text: string): { clause: string; rest: string } | null {
+  for (const m of text.matchAll(/[,;:\u2013\u2014](?=\s+\S)/g)) {
+    const clause = text.slice(0, m.index + 1).trim();
+    if (clause.split(/\s+/).length >= 4)
+      return { clause, rest: text.slice(m.index + 1).trimStart() };
+  }
+  return null;
+}
+
+/** The whole sentences at the start of `text`, and what is left after them. */
+export function sentencesIn(text: string): { whole: string[]; rest: string } {
+  const whole: string[] = [];
+  let rest = text;
+  for (;;) {
+    const m = /^([\s\S]*?[.!?]["')\]]*)(\s+|$)/.exec(rest);
+    if (!m?.[1] || (m[2] === "" && !/\n$/.test(text))) break;
+    whole.push(m[1].trim());
+    rest = rest.slice(m[0].length);
+  }
+  return { whole: whole.filter(Boolean), rest };
+}
+
+/**
+ * Is what was heard over a reply the person's own words, or the reply leaking back in? What
+ * leaks past the echo canceller is a rough hearing of the reply, so a word near one of the
+ * reply's counts as the reply's.
+ */
+export function ownWords(heard: string, reply: string): string[] {
+  const said = words(reply);
+  const near = (w: string) =>
+    said.some((r) => r === w || (w.length >= 5 && r.length >= 5 && distance(w, r) <= 2));
+  const own = real(heard).filter((w) => !near(w));
+  return own;
+}
+
+export function interrupts(heard: string, reply: string): boolean {
+  // "Thank you." is what hearing makes of the reply's own echo: it stops nothing.
+  if (madeUp(heard)) return false;
+  // "Got it" stops it, unless those are the reply's own words coming back.
+  const line = ` ${words(heard).join(" ")} `;
+  const replyLine = ` ${words(reply).join(" ")} `;
+  if (HEARD_ENOUGH.some((p) => line.includes(` ${p} `) && !replyLine.includes(` ${p} `)))
+    return true;
+  const own = ownWords(heard, reply);
+  // A real interruption brings words of its own: at least two, not the reply's and not "okay";
+  // or one that says so by itself, as "stop" and "wait" do.
+  return own.length >= 2 || own.some((w) => STOPPERS.has(w));
+}
