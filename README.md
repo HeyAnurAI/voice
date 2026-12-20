@@ -78,7 +78,9 @@ console.log(`Talk at ${server.url}`); // carries this run's key
 An agent is given the model and effort picked for it on each line (`turn.model`,
 `turn.effort`); an `AgentChoice` says which it offers (`models`, `efforts`, `defaults`), and the
 server takes only those. `installedAgents()`, `claudeCodeAgent()` and `codexAgent()` are the
-ones the CLI offers.
+ones the CLI offers. Claude Code's reply is said as it is written, and its next run is started
+as each answer ends, so it is ready when the next line comes (`claudeCodeAgent({ startAhead:
+false })` for none waiting).
 
 `commandAgent("claude -p")` makes any command-line tool the agent. A run has no memory of the
 one before unless the tool keeps its own.
@@ -87,7 +89,8 @@ Only you can talk to it. `server.url` carries a key made for this run; the page 
 cookie, and any other call gives it as `x-voice-key` (`server.key`). Without it, another program
 or person on this computer, or on your network with `host`, gets nowhere. It also refuses other
 websites (their `Origin`) and names pointed at it from outside (its `Host`), and never lets the
-page switch the engine off. `server.close()` stops any answer under way.
+page switch the engine off. `server.close()` stops any answer under way, and any agent's run
+waiting for a line (`AgentChoice.close`).
 Give `host` only on a network you trust: whoever reaches it can talk to your agent.
 
 Your own page can talk to it too: `remoteEngine` with each call as a `POST` to
