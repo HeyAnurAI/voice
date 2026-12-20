@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { Conversation, type Agent, type ConversationOptions } from "./conversation.ts";
+import {
+  audioDevices,
+  Conversation,
+  type Agent,
+  type ConversationOptions,
+} from "./conversation.ts";
 
 /** A WAV of `seconds` of silence: what the fake engine says every line as. */
 function quiet(seconds = 0.1): ArrayBuffer {
@@ -142,5 +147,67 @@ describe("a conversation, typed to", () => {
     await conv.send("goodbye");
     expect(asked).toBe(0);
     expect(conv.get().on).toBe(false);
+  });
+});
+
+describe("what a conversation keeps and tells", () => {
+  it("keeps every turn as a message, the agent's growing as it is said, with its latency", async () => {
+    const events: string[] = [];
+    const { conv } = talk(
+      async function* () {
+        yield "First sentence. ";
+        yield { kind: "step", label: "Reading" };
+        yield "Second one.";
+      },
+      { onEvent: (e) => events.push(e.kind) },
+    );
+    await conv.start();
+    await conv.send("tell me");
+    await until(() => conv.get().phase === "listening" && conv.get().messages.length === 2);
+    const [you, agent] = conv.get().messages;
+    expect(you).toMatchObject({ role: "user", text: "tell me", done: true });
+    expect(agent).toMatchObject({ role: "agent", text: "First sentence. Second one.", done: true });
+    expect(agent?.settled).toBe(agent?.text.length);
+    expect(agent?.ms).toBeGreaterThanOrEqual(0);
+    expect(agent?.interrupted).toBeUndefined();
+    expect(events.slice(0, 3)).toEqual(["heard", "asked", "words"]);
+    expect(events).toEqual(expect.arrayContaining(["step", "speaking"]));
+  });
+
+  it("marks the agent's message cut short when the conversation stops mid-reply", async () => {
+    const { conv } = talk(async function* () {
+      yield "This is a long reply. ";
+      yield "It goes on. ";
+      await new Promise((r) => setTimeout(r, 2000));
+      yield "And on.";
+    });
+    await conv.start();
+    await conv.send("go");
+    await until(() => conv.get().phase === "speaking");
+    conv.stop();
+    const agent = conv.get().messages.at(-1);
+    expect(agent).toMatchObject({ role: "agent", done: true, interrupted: true });
+  });
+
+  it("changes its fillers while it runs, and says none once they are off", async () => {
+    const { conv, said, captions } = talk(
+      () => new Promise<string>((r) => setTimeout(() => r("Late."), 1600)),
+      { fillers: ["Hold on."] },
+    );
+    await conv.start();
+    conv.setFillers(false);
+    await conv.send("slow");
+    await until(() => said.includes("Late.") && conv.get().phase === "listening");
+    expect(captions).not.toContain("Hold on");
+  });
+
+  it("lists the microphones, and switches to one with the microphone open", async () => {
+    const { conv } = talk(() => "");
+    await conv.start();
+    const { microphones } = await audioDevices();
+    expect(microphones.length).toBeGreaterThan(0);
+    await conv.setMicrophone(microphones[0]?.id);
+    expect(conv.get()).toMatchObject({ on: true, micOn: true });
+    await conv.setSpeaker(undefined);
   });
 });

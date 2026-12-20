@@ -24,7 +24,7 @@ if (out("git", ["rev-parse", "HEAD"]) !== out("git", ["rev-parse", "origin/main"
 if (out("git", ["tag", "--list", `v${version}`]))
   fail(`v${version} is tagged already: raise the version.`);
 try {
-  out("npm", ["view", `${name}@${version}`, "version"]);
+  execFileSync("npm", ["view", `${name}@${version}`, "version"], { stdio: "pipe" });
   fail(`${name}@${version} is on npm already: raise the version.`);
 } catch {
   // Not published yet: go on.
@@ -32,6 +32,7 @@ try {
 
 run("pnpm", ["test"]);
 run("pnpm", ["test:browser"]);
+run("pnpm", ["test:e2e"]);
 // prepublishOnly builds it again, so `npm publish` alone can't send an unbuilt package.
 run("npm", ["publish"]);
 run("git", ["tag", `v${version}`]);

@@ -1,22 +1,27 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { rm } from "node:fs/promises";
+import { access, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 import type { HearingPart } from "../parts.ts";
 
 /**
  * macOS's own speech model (SpeechTranscriber, macOS 26+), through `anur-hear`
  * (apple-hear.swift): as quick as Moonshine for the captions, surer on short
  * commands, and nothing of Anur's to download (spike 2026-12-10, 40 recordings).
- * `program` is that file; `ready` fails where it can't hear (an older macOS).
+ * `program` is that file; left out, it is built from the Swift beside this the first time
+ * it gets ready, where Xcode's tools are. `ready` fails where it can't hear (an older macOS).
  */
-export function appleSpeech(program: string): HearingPart {
+export function appleSpeech(program?: string): HearingPart {
   let child: ChildProcess | null = null;
+  // The program, once known: given, or built into the voice folder.
+  let exe = program ?? "";
+  const built = (dir: string) => path.join(dir, "apple-hear", "apple-hear");
   const waiting = new Map<string, { ok: (s: string) => void; fail: (e: Error) => void }>();
   let next = 0;
   const running = () => {
     if (child && child.exitCode === null && !child.killed) return child;
-    const c = spawn(program, ["--serve"], { stdio: ["pipe", "pipe", "ignore"] });
+    const c = spawn(exe, ["--serve"], { stdio: ["pipe", "pipe", "ignore"] });
     createInterface({ input: c.stdout }).on("line", (line) => {
       let m: { id?: string; text?: string; error?: string };
       try {
@@ -41,13 +46,34 @@ export function appleSpeech(program: string): HearingPart {
   };
   return {
     name: "apple-speech",
+    label: "Apple speech",
+    about: "macOS 26's own, quick and sure",
+    licence: "macOS",
     // macOS fetches its own model, outside the voice folder.
     bytes: 0,
-    ready: ({ fetching, signal }) =>
-      new Promise<void>((ok, fail) => {
+    has: async ({ dir }) =>
+      process.platform === "darwin" &&
+      access(program ?? built(dir)).then(
+        () => true,
+        () => false,
+      ),
+    ready: async ({ dir, fetching, signal }) => {
+      if (process.platform !== "darwin") throw new Error("Apple speech is macOS's only.");
+      exe = program ?? built(dir);
+      if (
+        !program &&
+        !(await access(exe).then(
+          () => true,
+          () => false,
+        ))
+      ) {
+        fetching();
+        await buildAppleHear(exe, signal);
+      }
+      await new Promise<void>((ok, fail) => {
         // The system's English model, fetched once by macOS if it isn't on this Mac yet.
         const c = execFile(
-          program,
+          exe,
           ["--ready"],
           { timeout: 15 * 60_000, ...(signal ? { signal } : {}) },
           (e) => {
@@ -58,8 +84,10 @@ export function appleSpeech(program: string): HearingPart {
         c.stdout?.once("data", () => {
           fetching();
         });
-      }),
-    hear: async (pcm, { soFar }) => {
+      });
+    },
+    hear: async (pcm, { dir, soFar }) => {
+      exe ||= built(dir);
       const id = String(++next);
       const words = await new Promise<string>((ok, fail) => {
         waiting.set(id, { ok, fail });
@@ -74,6 +102,24 @@ export function appleSpeech(program: string): HearingPart {
       return Promise.resolve();
     },
   };
+}
+
+/** apple-hear built from its Swift source into `exe`, with Xcode's command line tools. */
+async function buildAppleHear(exe: string, signal?: AbortSignal): Promise<void> {
+  const source = fileURLToPath(new URL("./apple-hear.swift", import.meta.url));
+  await mkdir(path.dirname(exe), { recursive: true });
+  const target = `${process.arch === "arm64" ? "arm64" : "x86_64"}-apple-macos13.0`;
+  await new Promise<void>((ok, fail) => {
+    execFile(
+      "xcrun",
+      ["swiftc", "-O", "-parse-as-library", "-target", target, "-o", exe, source],
+      { timeout: 5 * 60_000, ...(signal ? { signal } : {}) },
+      (e) => {
+        if (e) fail(new Error(`Building apple-hear needs Xcode's tools: ${e.message}`));
+        else ok();
+      },
+    );
+  });
 }
 
 /**
@@ -96,6 +142,16 @@ export function preferApple(
     get bytes() {
       return part().bytes ?? 0;
     },
+    get label() {
+      return part().label ?? part().name;
+    },
+    get about() {
+      return part().about ?? "";
+    },
+    get licence() {
+      return part().licence ?? "";
+    },
+    has: async (context) => (await part().has?.(context)) ?? false,
     ready: async (context) => {
       const { dir, signal } = context;
       if (apple)

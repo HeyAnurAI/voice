@@ -3,7 +3,7 @@ import { chmod, mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { fetchTo, has } from "../fetch-to.ts";
 import type { SpeakingPart } from "../parts.ts";
-import { DEFAULT_PHONON_VOICE, phononVoice } from "../../phonon-voices.ts";
+import { DEFAULT_PHONON_VOICE, PHONON_VOICES, phononVoice } from "../../phonon-voices.ts";
 
 /** Phonon's runner, as its makers publish it, with each build's SHA-256. */
 const PTTS_VERSION = "0.8.2";
@@ -80,6 +80,18 @@ export function phonon(): SpeakingPart {
   };
   return {
     name: "phonon-31m-en",
+    label: "Phonon 31M",
+    about: "English, 25 voices",
+    licence: "Apache-2.0",
+    voices: [
+      ...PHONON_VOICES.filter((v) => v.name === DEFAULT_PHONON_VOICE),
+      ...PHONON_VOICES.filter((v) => v.name !== DEFAULT_PHONON_VOICE),
+    ].map((v) => ({
+      name: v.name,
+      about: `${v.accent}, ${v.sounds.toLowerCase()}`,
+      language: "en",
+    })),
+    has: async ({ dir }) => (await has(ptts(dir))) && has(path.join(dir, "phonon")),
     // The runner (9 MB), the model (65 MB) and a voice or two.
     bytes: 90_000_000,
     ready: async ({ dir, fetching, signal: stop }) => {

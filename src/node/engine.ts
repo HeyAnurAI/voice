@@ -2,23 +2,39 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { bytesIn } from "./fetch-to.ts";
-import type { HearingPart, SpeakingPart } from "./parts.ts";
-import { hasSpeech, type DetectingPart, type Listener } from "./parts.ts";
-
-export type VoicePart = "ready" | "getting" | "none";
-/** `turn` is the surer model a turn is acted on: until it is here, the quick one hears turns too. */
-export type VoiceStatus = { hear: VoicePart; speak: VoicePart; turn: VoicePart };
-/** With the switch, and how much of the download is here (0 to 1) while it comes. */
-export type VoiceNow = VoiceStatus & { on: boolean; progress: number | null };
+import type {
+  Models,
+  Role,
+  RoleModels,
+  VoiceInfo,
+  VoiceNow,
+  VoicePart,
+  VoiceStatus,
+} from "../catalog.ts";
+import {
+  hasSpeech,
+  type DetectingPart,
+  type HearingPart,
+  type Listener,
+  type SpeakingPart,
+} from "./parts.ts";
 
 /** The folder inside the voice folder noting which apps have voice on, one empty file each. */
 const USERS = ".on";
+/** The folder inside the voice folder keeping each app's chosen models, a JSON file each. */
+const CHOSEN = ".chosen";
 
-/**
- * Voice in Node: the parts that hear, speak and tell a voice (parts.ts), whichever
- * they are. Their files are fetched behind the app once it is switched on (`setOn`),
- * never in an installer. Which parts is the app's to say.
- */
+const ROLES: readonly Role[] = ["hear", "hearTurn", "speak", "detect"];
+/** Each role's state in `VoiceStatus`. */
+const STATUS: Record<Role, keyof VoiceStatus | null> = {
+  hear: "hear",
+  hearTurn: "turn",
+  speak: "speak",
+  detect: null,
+};
+type AnyPart = HearingPart | SpeakingPart | DetectingPart;
+export type { Models, Role, RoleModels, VoiceNow, VoicePart, VoiceStatus };
+
 /**
  * This computer's own place for an app's data, for the models: one folder for every app
  * using this package, so a computer fetches them once.
@@ -53,7 +69,20 @@ export type EngineOptions = {
   detect?: DetectingPart;
   /** Which app this is, for a folder several apps share: its files go only once none has voice on. */
   app?: string;
+  /** Other parts each role may be switched to (`choose`), besides the one given for it. */
+  choices?: {
+    hear?: readonly HearingPart[];
+    hearTurn?: readonly HearingPart[];
+    speak?: readonly SpeakingPart[];
+    detect?: readonly DetectingPart[];
+  };
 };
+
+/**
+ * Voice in Node: the parts that hear, speak and tell a voice (parts.ts), whichever
+ * they are. Their files are fetched behind the app once it is switched on (`setOn`),
+ * never in an installer. Which parts is the app's to say, and `choose` changes one.
+ */
 
 export class VoiceEngine {
   private getting: Promise<void> | null = null;
@@ -63,11 +92,13 @@ export class VoiceEngine {
   private now: VoiceStatus = { hear: "none", speak: "none", turn: "none" };
 
   private readonly dir: string;
-  private readonly hearing: HearingPart;
-  private readonly turn: HearingPart | null;
-  private readonly speaking: SpeakingPart;
-  private readonly speech: DetectingPart | undefined;
+  private hearing: HearingPart;
+  private turn: HearingPart | null;
+  private speaking: SpeakingPart;
+  private speech: DetectingPart | undefined;
   private readonly who: string;
+  /** Every part each role may have, the given one first. */
+  private readonly pool: Record<Role, readonly AnyPart[]>;
 
   constructor(options: EngineOptions) {
     this.dir = options.dir ?? defaultVoiceDir();
@@ -76,6 +107,125 @@ export class VoiceEngine {
     this.speaking = options.speak;
     this.speech = options.detect;
     this.who = options.app ?? "app";
+    const c = options.choices ?? {};
+    const unique = (parts: readonly (AnyPart | undefined)[]) =>
+      parts.filter((p, i): p is AnyPart => !!p && parts.findIndex((q) => q?.name === p.name) === i);
+    this.pool = {
+      hear: unique([options.hear, ...(c.hear ?? [])]),
+      hearTurn: unique([options.hearTurn, ...(c.hearTurn ?? [])]),
+      speak: unique([options.speak, ...(c.speak ?? [])]),
+      detect: unique([options.detect, ...(c.detect ?? [])]),
+    };
+  }
+
+  /** The part a role has now. */
+  private current(role: Role): AnyPart | null {
+    if (role === "hear") return this.hearing;
+    if (role === "hearTurn") return this.turn;
+    if (role === "speak") return this.speaking;
+    return this.speech ?? null;
+  }
+
+  /** Each role's parts, which is chosen, and whether each one's files are here. */
+  async models(): Promise<Models> {
+    const at = { dir: this.dir };
+    const one = async (role: Role): Promise<RoleModels> => {
+      const chosen = this.current(role);
+      const key = STATUS[role];
+      const state: VoicePart = !chosen
+        ? "ready"
+        : key
+          ? this.now[key]
+          : this.speechReady
+            ? "ready"
+            : "none";
+      return {
+        chosen: chosen?.name ?? null,
+        optional: role === "hearTurn" || role === "detect",
+        state,
+        options: await Promise.all(
+          this.pool[role].map(async (p) => ({
+            name: p.name,
+            label: p.label ?? p.name,
+            ...(p.about ? { about: p.about } : {}),
+            ...(p.licence ? { licence: p.licence } : {}),
+            ...(p.bytes !== undefined ? { bytes: p.bytes } : {}),
+            here: p.has ? await p.has(at).catch(() => false) : null,
+          })),
+        ),
+      };
+    };
+    const [hear, hearTurn, speak, detect] = await Promise.all(ROLES.map(one));
+    return { hear, hearTurn, speak, detect } as Models;
+  }
+
+  /**
+   * Switch a role to another of its parts, by name; null empties an optional role. The new
+   * part's files are fetched now if voice is on. Kept for the next run, per app.
+   */
+  async choose(role: Role, name: string | null): Promise<void> {
+    const part = name === null ? null : (this.pool[role].find((p) => p.name === name) ?? null);
+    if (name !== null && !part) throw new Error(`No part named ${name} for ${role}.`);
+    if (part === null && (role === "hear" || role === "speak"))
+      throw new Error(`${role} can't be left empty.`);
+    if (this.current(role)?.name === (part?.name ?? null)) return;
+    this.set(role, part);
+    await this.saveChoices();
+    if (!this.on) return;
+    if (role === "detect") void this.makeSpeech();
+    else if (part) void this.make(STATUS[role] as keyof VoiceStatus, part as HearingPart);
+  }
+
+  /** The speaking part's voices, for a picker. */
+  voices(): readonly VoiceInfo[] {
+    return this.speaking.voices ?? [];
+  }
+
+  private set(role: Role, part: AnyPart | null): void {
+    if (role === "hear") {
+      this.hearing = part as HearingPart;
+      this.mark("hear", "none");
+    } else if (role === "hearTurn") {
+      this.turn = part as HearingPart | null;
+      // No turn of its own: hearing's state is the turn's too.
+      this.now = { ...this.now, turn: this.turn ? "none" : this.now.hear };
+    } else if (role === "speak") {
+      this.speaking = part as SpeakingPart;
+      this.mark("speak", "none");
+    } else {
+      this.speech = (part as DetectingPart | null) ?? undefined;
+      this.speechReady = false;
+      this.live = null;
+    }
+  }
+
+  private get chosenFile() {
+    return path.join(this.dir, CHOSEN, `${this.who}.json`);
+  }
+
+  private async saveChoices(): Promise<void> {
+    const names = Object.fromEntries(ROLES.map((r) => [r, this.current(r)?.name ?? null]));
+    await mkdir(path.dirname(this.chosenFile), { recursive: true }).catch(() => undefined);
+    await writeFile(this.chosenFile, JSON.stringify(names)).catch(() => undefined);
+  }
+
+  /** What this app chose last time, where those parts are still offered. */
+  private async loadChoices(): Promise<void> {
+    const text = await readFile(this.chosenFile, "utf8").catch(() => null);
+    if (!text) return;
+    let names: Partial<Record<Role, string | null>>;
+    try {
+      names = JSON.parse(text) as typeof names;
+    } catch {
+      return;
+    }
+    for (const role of ROLES) {
+      const name = names[role];
+      if (name === undefined) continue;
+      if (name === null && (role === "hearTurn" || role === "detect")) this.set(role, null);
+      const part = this.pool[role].find((p) => p.name === name);
+      if (part) this.set(role, part);
+    }
   }
 
   /** The folder's notes of which apps have voice on: its files go only once none does. */
@@ -116,6 +266,7 @@ export class VoiceEngine {
     if (on) {
       await mkdir(this.users, { recursive: true }).catch(() => undefined);
       await writeFile(path.join(this.users, this.who), "").catch(() => undefined);
+      await this.loadChoices();
       this.tries = 0;
       this.stop = new AbortController();
       void this.fetchBehind();
@@ -162,18 +313,25 @@ export class VoiceEngine {
     this.now = { ...this.now, [which]: part, ...(both ? { turn: part } : {}) };
   }
 
+  /** Whether `part` still has the place `which` is the state of: one switched away from says nothing. */
+  private still(which: keyof VoiceStatus, part: AnyPart): boolean {
+    const role = which === "turn" ? "hearTurn" : which;
+    return this.current(role) === part;
+  }
+
   private async make(which: keyof VoiceStatus, part: HearingPart | SpeakingPart): Promise<void> {
     try {
       const signal = this.stop.signal;
       await part.ready({
         dir: this.dir,
         fetching: () => {
-          this.mark(which, "getting");
+          if (this.still(which, part)) this.mark(which, "getting");
         },
         signal,
       });
-      if (!signal.aborted) this.mark(which, "ready");
+      if (!signal.aborted && this.still(which, part)) this.mark(which, "ready");
     } catch (e) {
+      if (!this.still(which, part)) return;
       this.mark(which, "none");
       if (!this.on) return;
       console.warn(`Voice couldn't get ${part.name} ready:`, e);
@@ -182,13 +340,14 @@ export class VoiceEngine {
 
   /** Small and not shown in the status: until it is here, loudness stands in for it. */
   private async makeSpeech(): Promise<void> {
+    const part = this.speech;
     try {
-      await this.speech?.ready({
+      await part?.ready({
         dir: this.dir,
         fetching: () => undefined,
         signal: this.stop.signal,
       });
-      this.speechReady = !!this.speech && !this.stop.signal.aborted;
+      if (part === this.speech) this.speechReady = !!part && !this.stop.signal.aborted;
     } catch (e) {
       if (this.on)
         console.warn(`Voice couldn't get ${this.speech?.name ?? "its detector"} ready:`, e);

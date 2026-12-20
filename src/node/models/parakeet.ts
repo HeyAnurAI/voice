@@ -245,6 +245,13 @@ export function parakeet(onnx = "onnxruntime-node"): HearingPart {
   const at = (dir: string) => path.join(dir, TURN_DIR);
   return {
     name: "parakeet-tdt-0.6b-v3",
+    label: "Parakeet TDT 0.6B",
+    about: "Surest, for the turn",
+    licence: "CC-BY-4.0",
+    has: async ({ dir }) => {
+      for (const f of TURN_FILES) if (!(await has(path.join(at(dir), f.name)))) return false;
+      return true;
+    },
     bytes: 670_000_000,
     ready: async ({ dir, fetching, signal }) => {
       const missing = [];

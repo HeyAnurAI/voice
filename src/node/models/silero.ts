@@ -25,6 +25,10 @@ export function silero(onnx = "onnxruntime-node"): DetectingPart {
   const at = (dir: string) => path.join(dir, "silero-vad", SPEECH_FILE);
   return {
     name: "silero-vad",
+    label: "Silero VAD",
+    about: "Tells a voice from noise",
+    licence: "MIT",
+    has: ({ dir }) => has(at(dir)),
     bytes: 2_000_000,
     ready: async ({ dir, fetching, signal }) => {
       if (await has(at(dir))) return;
