@@ -290,3 +290,18 @@ describe("the server's key", () => {
     expect(await res.text()).toContain("Ran.");
   });
 });
+
+describe("starting", () => {
+  it("loads the hearing models as soon as they are ready, before the first turn", async () => {
+    let warmed = 0;
+    open = await serve({
+      engine: new VoiceEngine({
+        dir: path.join(mkdtempSync(path.join(tmpdir(), "voice-server-")), "voice"),
+        hear: { ...hearing, warm: () => Promise.resolve(void warmed++) },
+        speak: speaking,
+      }),
+      port: 0,
+    });
+    await expect.poll(() => warmed).toBe(1);
+  });
+});

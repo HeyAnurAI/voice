@@ -18,6 +18,8 @@ describe("what the voice detector has said", () => {
     expect(h.voiceWithin(2200, 300)).toBe(false);
     expect(h.begun(2200)).toBe(false);
     expect(h.answering(2200)).toBe(true);
+    // When the voice was, for telling how long the quiet has been.
+    expect(h.lastVoice).toBe(1096);
     expect(h.answering(3000)).toBe(false);
   });
 

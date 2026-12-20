@@ -284,7 +284,12 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
       else res.end();
     });
   });
-  void engine.setOn(true);
+  // Loaded as soon as they are here: the first turn isn't kept waiting on that (about a second).
+  void engine
+    .setOn(true)
+    .then(() => engine.fetchBehind())
+    .then(() => engine.warm())
+    .catch(() => undefined);
   return {
     url: `${origin}/?key=${key}`,
     key,
