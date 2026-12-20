@@ -3,7 +3,7 @@ import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import type { HearingPart, SpeakingPart } from "./parts.ts";
+import type { EndingPart, HearingPart, SpeakingPart } from "./parts.ts";
 import { defaultVoiceDir, VoiceEngine } from "./engine.ts";
 
 const exists = (file: string) =>
@@ -148,6 +148,7 @@ describe("an engine with one part that hears", () => {
       hearTurn: "ready",
       speak: "ready",
       detect: "ready",
+      endTurn: "ready",
     });
     expect(await engine.hear(new Float32Array(16_000), { turn: true })).toBe("zoom in");
     expect(heard).toEqual([dir]);
@@ -239,6 +240,78 @@ describe("choosing models", () => {
     const voiced = { ...part("voiced"), voices: [{ name: "Harper", about: "American" }] };
     const engine = new VoiceEngine({ dir: dirOf(), hear: part("quick"), speak: voiced });
     expect(engine.voices()).toEqual([{ name: "Harper", about: "American" }]);
+  });
+});
+
+describe("telling whether a turn is over", () => {
+  const dirOf = () => path.join(mkdtempSync(path.join(tmpdir(), "anur-voice-")), "voice");
+  /** A part that is as sure as the turn it is given is long, and keeps what it was given. */
+  const ending = (given: Float32Array[]): EndingPart => ({
+    name: "ending",
+    ready: () => Promise.resolve(),
+    finished: (pcm) => {
+      given.push(pcm);
+      return Promise.resolve(pcm.length / 16_000);
+    },
+  });
+  const tone = (n: number, v: number) => new Float32Array(n).fill(v);
+
+  it("hears the end of the open microphone as listen was given it, from the turn's start", async () => {
+    const given: Float32Array[] = [];
+    const engine = new VoiceEngine({
+      dir: dirOf(),
+      hear: part("hear"),
+      speak: part("speak"),
+      endTurn: ending(given),
+    });
+    expect(await engine.finished({ ms: 500 })).toBeNull();
+    await engine.setOn(true);
+    await engine.fetchBehind();
+    await engine.listen(tone(16_000, 0.1), { fresh: true });
+    await engine.listen(tone(8_000, 0.2));
+    expect(await engine.finished({ ms: 750 })).toBe(0.75);
+    expect(given[0]?.[0]).toBeCloseTo(0.1);
+    expect(given[0]?.at(-1)).toBeCloseTo(0.2);
+    // Asked for more than was heard, it gives what there is; a microphone opened again forgets.
+    expect(await engine.finished({ ms: 60_000 })).toBe(1.5);
+    await engine.listen(tone(1_600, 0.3), { fresh: true });
+    expect(await engine.finished({ ms: 60_000 })).toBe(0.1);
+  });
+
+  it("keeps eight seconds of it at most", async () => {
+    const given: Float32Array[] = [];
+    const engine = new VoiceEngine({
+      dir: dirOf(),
+      hear: part("hear"),
+      speak: part("speak"),
+      endTurn: ending(given),
+    });
+    await engine.setOn(true);
+    await engine.fetchBehind();
+    for (let i = 0; i < 10; i++) await engine.listen(tone(16_000, i / 10), { fresh: i === 0 });
+    expect(await engine.finished({ ms: 60_000 })).toBe(8);
+    expect(given[0]?.[0]).toBeCloseTo(0.2);
+  });
+
+  it("can't tell without the part, or once it is switched off, and lists it as optional", async () => {
+    const engine = new VoiceEngine({
+      dir: dirOf(),
+      hear: part("hear"),
+      speak: part("speak"),
+      endTurn: ending([]),
+    });
+    await engine.setOn(true);
+    await engine.fetchBehind();
+    await engine.listen(tone(16_000, 0.1), { fresh: true });
+    expect((await engine.models()).endTurn).toMatchObject({
+      chosen: "ending",
+      optional: true,
+      state: "ready",
+    });
+    expect((await engine.status()).parts.endTurn).toBe("ready");
+    await engine.choose("endTurn", null);
+    expect(await engine.finished({ ms: 500 })).toBeNull();
+    expect((await engine.models()).endTurn).toMatchObject({ chosen: null, state: "ready" });
   });
 });
 

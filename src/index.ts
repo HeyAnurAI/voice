@@ -13,6 +13,7 @@ export {
   type ConversationOptions,
   type ConversationState,
   type Engine,
+  type FinishedOptions,
   type HearOptions,
   type ListenOptions,
   type Message,

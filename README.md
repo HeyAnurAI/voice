@@ -164,6 +164,12 @@ runs on a server is `remoteAgent(url)`.
 Said to the conversation itself, and never asked of the agent: "say that again", "never
 mind", "stop listening", "goodbye".
 
+A turn ends when the person has finished. Where the engine can tell by the sound (its
+`finished`, Smart Turn in the engine below), a turn that sounds finished is answered as soon as
+the sound drops, and one that clearly hangs mid-thought ("can you summarize… um") is waited on
+longer. Otherwise a pause of `pauseMs` ends it, longer when the words stop mid-thought ("tell me
+more about").
+
 ## The engine
 
 ```ts
@@ -173,6 +179,7 @@ import {
   parakeet,
   phonon,
   silero,
+  smartTurn,
   serveStdio,
 } from "@heyanurai/voice/node";
 
@@ -181,6 +188,7 @@ const engine = new VoiceEngine({
   hearTurn: parakeet(), // surer, for the turn that is acted on; optional
   speak: phonon(),
   detect: silero(), // optional: loudness decides without it
+  endTurn: smartTurn(), // optional: a pause's length decides without it
 });
 await engine.setOn(true); // fetches the models it doesn't have yet, behind the app
 
@@ -214,7 +222,8 @@ A page reaches all of this through `remoteEngine(call)`: `status()`, `models()`,
 
 Each model is a part with one shape, so any of them can be swapped for another: a
 `HearingPart` (sound in, words out), a `SpeakingPart` (words in, sound out) or a
-`DetectingPart` (whether sound is a voice). Each says how it gets ready
+`DetectingPart` (whether sound is a voice) or an `EndingPart` (whether a turn is over, by its
+sound). Each says how it gets ready
 (`ready({ dir, fetching, signal })`) and does its one job. For a picker it may also give a
 `label`, `about`, `licence`, `has()` (whether its files are here) and, to speak, `voices`; and
 `remove()` and `close()`, so switching off removes its files and lets go of what it holds.
@@ -226,6 +235,7 @@ Each model is a part with one shape, so any of them can be swapped for another: 
 | `parakeet()`    | NVIDIA Parakeet TDT 0.6B v3  | 670 MB | CC-BY-4.0  |
 | `phonon()`      | Phonon 31M, through `ptts`   | 74 MB  | Apache 2.0 |
 | `silero()`      | Silero VAD                   | 2 MB   | MIT        |
+| `smartTurn()`   | Pipecat's Smart Turn v3.2    | 9 MB   | BSD-2      |
 
 The models are fetched from their makers at first use, never bundled. `appleSpeech()` builds its small helper from
 `@heyanurai/voice/apple-hear.swift` the first time it gets ready, with Xcode's command line
@@ -302,7 +312,7 @@ npx voice wavs lines.txt --out fixtures --elevenlabs <voice id>   # with ELEVENL
 ## License and credits
 
 Apache 2.0. The models are their makers' and keep their licences (see [Parts](#parts)): NVIDIA's
-Parakeet TDT (CC-BY-4.0), Moonshine (MIT), Silero VAD (MIT), and Phonon with its runner `ptts`,
+Parakeet TDT (CC-BY-4.0), Moonshine (MIT), Silero VAD (MIT), Pipecat's Smart Turn (BSD-2), and Phonon with its runner `ptts`,
 from gradium-ai (Apache 2.0). Made by [Anur](https://heyanur.ai); the logo is Anur's sphere,
 speaking (`scripts/logo.mjs`). To work on it, see [CONTRIBUTING.md](CONTRIBUTING.md); what
 changed in each release is in [CHANGELOG.md](CHANGELOG.md), and security issues are reported as

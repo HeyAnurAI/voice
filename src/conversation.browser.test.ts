@@ -415,3 +415,75 @@ describe("talking over a reply", () => {
     },
   );
 });
+
+describe("ending a turn by its sound", () => {
+  /** How long after a line of tone the agent is asked, where the engine is `sure` the turn is over. */
+  async function closesAfter(sure: number | null): Promise<{ ms: number; asked: number[] }> {
+    const src = new AudioContext({ sampleRate: 48_000 });
+    const dest = src.createMediaStreamDestination();
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = () => Promise.resolve(dest.stream);
+    const asked: number[] = [];
+    let line = 0;
+    const conv = new Conversation({
+      engine: {
+        hear: (pcm) =>
+          Promise.resolve(pcm.some((x) => Math.abs(x) > 1000) ? "what are the risks here" : ""),
+        speak: () => Promise.resolve(quiet()),
+        ...(sure === null
+          ? {}
+          : {
+              finished: ({ ms }: { ms: number }) => {
+                asked.push(ms);
+                return Promise.resolve(sure);
+              },
+            }),
+      },
+      agent: () => {
+        line = performance.now();
+        return "Two.";
+      },
+      fillers: false,
+    });
+    open = conv;
+    try {
+      await conv.start();
+      await new Promise((r) => setTimeout(r, 300));
+      const n = src.sampleRate;
+      const buf = src.createBuffer(1, n, src.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = 0.3 * Math.sin((2 * Math.PI * 220 * i) / src.sampleRate);
+      const node = src.createBufferSource();
+      node.buffer = buf;
+      node.connect(dest);
+      const ended = new Promise<number>((r) => (node.onended = () => r(performance.now())));
+      node.start();
+      const end = await ended;
+      await until(() => line > 0, 8000);
+      return { ms: line - end, asked };
+    } finally {
+      navigator.mediaDevices.getUserMedia = real;
+      void src.close();
+    }
+  }
+
+  it("ends it at once where it sounds finished, sooner than the pause would", async () => {
+    const { ms, asked } = await closesAfter(0.95);
+    expect(ms).toBeLessThan(500);
+    // Given the turn, and some of the microphone before it.
+    expect(asked[0]).toBeGreaterThan(1000);
+  }, 20_000);
+
+  it("waits as for a line mid-thought where it surely sounds unfinished", async () => {
+    const { ms } = await closesAfter(0.03);
+    expect(ms).toBeGreaterThan(2000);
+  }, 20_000);
+
+  it("waits the pause where the engine can't tell, or isn't sure either way", async () => {
+    for (const sure of [null, 0.3]) {
+      const { ms } = await closesAfter(sure);
+      expect(ms).toBeGreaterThan(700);
+      expect(ms).toBeLessThan(2000);
+    }
+  }, 30_000);
+});

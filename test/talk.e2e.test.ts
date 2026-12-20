@@ -72,6 +72,8 @@ beforeAll(async () => {
     ],
   });
   browser = await chromium.launch({
+    // In CI, the Chrome the machine already has (vitest.browser.config.ts).
+    ...(process.env.CI ? { channel: "chrome" } : {}),
     args: [
       "--use-fake-ui-for-media-stream",
       "--use-fake-device-for-media-stream",
