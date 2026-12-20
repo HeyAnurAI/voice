@@ -4,7 +4,7 @@
  * (`engineCalls`) or another process (`serveStdio`).
  */
 export { VoiceEngine, defaultVoiceDir, type EngineOptions } from "./engine.ts";
-export type { EngineStatus, Models, PartState, Role, RoleModels } from "../catalog.ts";
+export type { Download, EngineStatus, Models, PartState, Role, RoleModels } from "../catalog.ts";
 export type {
   DetectingPart,
   EndingPart,

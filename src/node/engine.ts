@@ -1,8 +1,16 @@
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-import { bytesIn } from "./fetch-to.ts";
-import type { EngineStatus, Models, PartState, Role, RoleModels, VoiceInfo } from "../catalog.ts";
+import { bytesIn, counted } from "./fetch-to.ts";
+import type {
+  Download,
+  EngineStatus,
+  Models,
+  PartState,
+  Role,
+  RoleModels,
+  VoiceInfo,
+} from "../catalog.ts";
 import {
   hasSpeech,
   type DetectingPart,
@@ -106,6 +114,8 @@ export class VoiceEngine {
   private readonly cannot = new Set<keyof VoiceStatus>();
   /** Each part's fetch under way, so a part switched away from stops fetching. */
   private readonly fetches = new Map<AnyPart, AbortController>();
+  /** Bytes each role's part has fetched while getting ready, for its progress bar. */
+  private readonly got: Partial<Record<Role, { got: number }>> = {};
   private now: VoiceStatus = { hear: "none", speak: "none", turn: "none" };
 
   private readonly dir: string;
@@ -294,17 +304,51 @@ export class VoiceEngine {
     const progress = coming && all ? Math.min(0.99, (await bytesIn(this.dir)) / all) : null;
     const detect: PartState = !this.speech ? "ready" : this.speechReady ? "ready" : "none";
     const endTurn: PartState = !this.ending ? "ready" : this.endingReady ? "ready" : "none";
+    const parts = {
+      hear: this.now.hear,
+      hearTurn: this.now.turn,
+      speak: this.now.speak,
+      detect,
+      endTurn,
+    };
+    // The order they matter in: hearing first, then what makes it surer, then speaking.
+    const roles: [Role, AnyPart | null | undefined][] = [
+      ["hear", this.hearing],
+      ["detect", this.speech],
+      ["endTurn", this.ending],
+      ["speak", this.speaking],
+      ["hearTurn", this.turn],
+    ];
+    const downloads: Download[] = [];
+    for (const [role, part] of roles) {
+      const total = part?.bytes ?? 0;
+      if (!part || !total) continue;
+      const got = Math.min(total, this.got[role]?.got ?? 0);
+      const error = this.failed[role];
+      const state: Download["state"] =
+        parts[role] === "ready"
+          ? "here"
+          : error
+            ? "failed"
+            : parts[role] === "getting" || got > 0
+              ? "getting"
+              : "waiting";
+      downloads.push({
+        role,
+        label: part.label ?? part.name,
+        got: state === "here" ? total : got,
+        total,
+        state,
+        ...(state === "failed" && error ? { error } : {}),
+      });
+    }
     return {
       on: this.on,
       progress,
-      parts: {
-        hear: this.now.hear,
-        hearTurn: this.now.turn,
-        speak: this.now.speak,
-        detect,
-        endTurn,
-      },
+      parts,
       errors: { ...this.failed },
+      downloads,
+      dir: this.dir,
     };
   }
 
@@ -403,13 +447,17 @@ export class VoiceEngine {
   private async make(which: keyof VoiceStatus, part: HearingPart | SpeakingPart): Promise<void> {
     try {
       const signal = this.fetchSignal(part);
-      await part.ready({
-        dir: this.dir,
-        fetching: () => {
-          if (this.still(which, part)) this.mark(which, "getting");
-        },
-        signal,
-      });
+      const counter = { got: 0 };
+      this.got[ROLE_OF[which]] = counter;
+      await counted.run(counter, () =>
+        part.ready({
+          dir: this.dir,
+          fetching: () => {
+            if (this.still(which, part)) this.mark(which, "getting");
+          },
+          signal,
+        }),
+      );
       if (!signal.aborted && this.still(which, part)) {
         this.mark(which, "ready");
         delete this.failed[ROLE_OF[which]];
@@ -429,11 +477,15 @@ export class VoiceEngine {
   private async makeSpeech(): Promise<void> {
     const part = this.speech;
     try {
-      await part?.ready({
-        dir: this.dir,
-        fetching: () => undefined,
-        ...(part ? { signal: this.fetchSignal(part) } : {}),
-      });
+      const counter = { got: 0 };
+      this.got.detect = counter;
+      await counted.run(counter, () =>
+        part?.ready({
+          dir: this.dir,
+          fetching: () => undefined,
+          ...(part ? { signal: this.fetchSignal(part) } : {}),
+        }),
+      );
       if (part === this.speech) this.speechReady = !!part && !this.stop.signal.aborted;
       delete this.failed.detect;
     } catch (e) {
@@ -449,11 +501,15 @@ export class VoiceEngine {
     const part = this.ending;
     if (!part) return;
     try {
-      await part.ready({
-        dir: this.dir,
-        fetching: () => undefined,
-        signal: this.fetchSignal(part),
-      });
+      const counter = { got: 0 };
+      this.got.endTurn = counter;
+      await counted.run(counter, () =>
+        part.ready({
+          dir: this.dir,
+          fetching: () => undefined,
+          signal: this.fetchSignal(part),
+        }),
+      );
       if (part === this.ending) this.endingReady = !this.stop.signal.aborted;
       delete this.failed.endTurn;
     } catch (e) {

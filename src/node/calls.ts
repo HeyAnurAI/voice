@@ -11,6 +11,8 @@ const OFF: EngineStatus = {
   progress: null,
   parts: { hear: "none", hearTurn: "none", speak: "none", detect: "none", endTurn: "none" },
   errors: {},
+  downloads: [],
+  dir: "",
 };
 
 /** Sound at 16 kHz, one channel, 16-bit, from base64, as the page sends it. */

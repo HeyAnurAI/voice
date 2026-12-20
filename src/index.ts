@@ -29,7 +29,15 @@ export {
   type EngineWire,
   type RemoteEngine,
 } from "./remote.ts";
-export type { EngineStatus, Models, PartState, Role, RoleModels, VoiceInfo } from "./catalog.ts";
+export type {
+  Download,
+  EngineStatus,
+  Models,
+  PartState,
+  Role,
+  RoleModels,
+  VoiceInfo,
+} from "./catalog.ts";
 export { ReplyFeed } from "./feed.ts";
 export { FILLERS } from "./fillers.ts";
 export type { LocalCommand } from "./local.ts";

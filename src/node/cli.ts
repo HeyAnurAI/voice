@@ -12,6 +12,7 @@ import { installedAgents } from "./agents.ts";
 import { commandAgent } from "./command.ts";
 import { defaultVoiceDir } from "./engine.ts";
 import { phonon } from "./models/phonon.ts";
+import { showDownloads } from "./progress.ts";
 import { defaultEngine, serve } from "./server.ts";
 import { makeWavs } from "./wavs.ts";
 
@@ -120,25 +121,21 @@ const server = await serve({
 process.stdout.write(`Talk at ${server.url}\n`);
 process.stdout.write(`Agents: ${agents.map((a) => a.label).join(", ")}. Pick one on the page.\n`);
 
-// The models' download, in tens, until they are all here.
-let said = -1;
-const watch = setInterval(() => {
-  void engine.status().then((now) => {
-    if (now.progress === null) {
-      if (said !== -1) process.stdout.write("The voice models are here.\n");
-      clearInterval(watch);
-      return;
-    }
-    const tens = Math.floor(now.progress * 10) * 10;
-    if (tens !== said) process.stdout.write(`Getting the voice models: ${String(tens)}%\n`);
-    said = tens;
-  });
-}, 2000);
+// The models' download, model by model, until they are all here.
+if (process.stdout.isTTY) {
+  // The block says what failed; the engine's own warning, with its stack, would break it.
+  const warn = console.warn.bind(console);
+  console.warn = (...args: unknown[]) => {
+    if (typeof args[0] === "string" && args[0].startsWith("Voice couldn't get")) return;
+    warn(...args);
+  };
+}
+const stopShowing = showDownloads(engine);
 
 // However it is ended (Ctrl-C, its terminal closed, a kill), answers under way and the models'
 // helpers end with it.
 for (const ending of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
   process.on(ending, () => {
-    clearInterval(watch);
+    stopShowing();
     void server.close().then(() => process.exit(0));
   });
