@@ -2,20 +2,11 @@
 
 # @heyanurai/voice
 
-Talk to your app, with every model running on your own computer. A conversation listens,
-knows when you've finished a sentence, says the reply while it is still being written, and
-stops when you talk over it. Anur's voice mode is built on it; the logo is Anur's sphere,
-speaking (`scripts/logo.mjs`).
+Talk to your app, with every model running on your own computer. It listens, knows when you've
+finished a sentence, starts saying the reply while it's still being written, and stops when you
+talk over it. Nothing you say leaves your computer unless your agent sends it.
 
-Two halves:
-
-- **The page** (`@heyanurai/voice`): `Conversation`, the turn-taking loop. It runs in any
-  browser, with the microphone and speakers of the page.
-- **Node** (`@heyanurai/voice/node`): `VoiceEngine`, which fetches and runs the models that
-  hear, speak and tell a voice from noise.
-
-The page reaches the engine through `remoteEngine(call)`, whatever carries the calls:
-Electron's IPC, a socket, or the engine as a process of its own (`serveStdio`).
+<img src="docs/console.png" alt="The talk console: a conversation with Claude Code, each reply's latency, and the agent, model, voice and device settings">
 
 ## Try it
 
@@ -24,22 +15,35 @@ npm install @heyanurai/voice onnxruntime-node
 npx voice
 ```
 
-Open http://localhost:4400 and press Talk. The page is a console: the conversation as it
-goes, with each reply's latency; who answers; which models hear and speak, and the voice;
-your microphone and speakers; and every event as it happens. The first run fetches the models
-(about 800 MB) behind it, and the page shows how far along they are.
+Open http://localhost:4400 and press Talk.
 
-Claude Code, Codex and Gemini are offered when they are installed (Claude Code keeps one
-session for the whole conversation), and Echo, which says back what it heard. Pick each one's
-model and effort on the page: Claude Code begins on Haiku at low effort, which answers in
-about two seconds, and Codex on the first model its catalog lists, at low. An agent that fails
-says why, rather than nothing. `--agent` adds
-any other command: each line you say goes to its stdin, and what it prints is said back as it
-comes (`ollama run llama3`, your own script). The page can only pick from these; it can't run
-a command of its own.
+- **Who answers:** Claude Code, Codex and Gemini when they're installed, each with its model and
+  effort (Claude Code starts on Haiku at low effort, about two seconds a reply), and Echo, which
+  says back what it heard. `--agent "<command>"` adds any other: each line goes to its stdin, and
+  what it prints is said as it comes (`ollama run llama3`, your own script).
+- **What hears and speaks:** pick the models and the voice on the page. The first run fetches
+  them (about 800 MB) and shows how far along it is.
+- **What you see:** the conversation with each reply's latency, a metrics tab, and every event.
+- **Where it runs:** agents run as their own command-line tools in the folder you start `voice`
+  in, with whatever they're set up with there (Claude Code's hooks, MCP servers and skills too).
+  The page only picks from the list; it can't run a command of its own.
 
-Agents run as their own command-line tools, in the folder you start `voice` in, with whatever
-they are set up with there: Claude Code's hooks, MCP servers and skills included.
+## Requirements
+
+- Node 22 or newer.
+- macOS or Windows. On Linux it hears but can't speak yet: Phonon has no Linux runner.
+- About 800 MB of disk for the models, fetched on first use from their makers.
+- Apple speech, optional: macOS 26 and Xcode's command line tools (it builds a small helper once).
+
+## How it fits together
+
+- **The page** (`@heyanurai/voice`): `Conversation`, the turn-taking loop. It runs in any
+  browser, with the page's microphone and speakers.
+- **Node** (`@heyanurai/voice/node`): `VoiceEngine`, which fetches and runs the models that
+  hear, speak and tell a voice from noise; and `serve`, the server behind `npx voice`.
+
+The page reaches the engine through `remoteEngine(call)`, whatever carries the calls:
+Electron's IPC, a socket, or the engine as a process of its own (`serveStdio`).
 
 ## A server
 
@@ -140,17 +144,15 @@ mind", "stop listening", "goodbye".
 ```ts
 import {
   VoiceEngine,
+  moonshine,
   parakeet,
   phonon,
-  preferApple,
-  moonshine,
   silero,
   serveStdio,
-  MOONSHINE_DIR,
 } from "@heyanurai/voice/node";
 
 const engine = new VoiceEngine({
-  hear: preferApple(appleHearProgram, moonshine(), MOONSHINE_DIR), // or just moonshine()
+  hear: moonshine(),
   hearTurn: parakeet(), // surer, for the turn that is acted on; optional
   speak: phonon(),
   detect: silero(), // optional: loudness decides without it
@@ -197,18 +199,13 @@ Each model is a part with one shape, so any of them can be swapped for another: 
 | `phonon()`        | Phonon 31M, through `ptts`   | 74 MB  | Apache 2.0 |
 | `silero(onnx)`    | Silero VAD                   | 2 MB   | MIT        |
 
-The models are fetched from their makers at first use, never bundled; Parakeet's licence
-asks that NVIDIA be credited where it is used. `appleSpeech()` builds its small helper from
+The models are fetched from their makers at first use, never bundled. `appleSpeech()` builds its small helper from
 `@heyanurai/voice/apple-hear.swift` the first time it gets ready, with Xcode's command line
 tools; give it a built program's path to skip that.
 
-## Tests
+## License and credits
 
-`pnpm test` for the rules, the engine and the server; `pnpm test:browser` runs conversations in
-headless Chromium with a fake microphone; `pnpm test:e2e` builds the package and talks to its
-talk page.
-
-## Releasing
-
-Raise `version` in `package.json` in a commit on `main`, then `pnpm release`: it checks the
-tree is clean and up to date, runs every test, builds, publishes to npm and tags the version. It needs `npm login` as a member of the `heyanurai` organization.
+Apache 2.0. The models are their makers' and keep their licences (see [Parts](#parts)): NVIDIA's
+Parakeet TDT (CC-BY-4.0), Moonshine (MIT), Silero VAD (MIT), and Phonon with its runner `ptts`,
+from gradium-ai (Apache 2.0). Made by [Anur](https://heyanur.ai); the logo is Anur's sphere,
+speaking (`scripts/logo.mjs`). To work on it, see [CONTRIBUTING.md](CONTRIBUTING.md).
