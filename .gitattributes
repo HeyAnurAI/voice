@@ -1,0 +1,3 @@
+# LF everywhere, Windows checkouts included: the format check and the scripts expect it.
+* text=auto eol=lf
+*.png binary
