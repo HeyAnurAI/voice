@@ -21,6 +21,7 @@ execFileSync("node_modules/.bin/tsc", ["-p", "tsconfig.build.json"], { stdio: "i
 mkdirSync("dist/node/models", { recursive: true });
 copyFileSync("src/tap.worklet.js", "dist/tap.worklet.js");
 copyFileSync("src/talk/index.html", "dist/talk/index.html");
+copyFileSync("brand/logo.svg", "dist/logo.svg");
 chmodSync("dist/node/cli.js", 0o755);
 copyFileSync("src/node/models/apple-hear.swift", "dist/node/models/apple-hear.swift");
 

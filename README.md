@@ -1,8 +1,11 @@
+<img src="brand/logo.svg" width="72" height="72" alt="">
+
 # @heyanurai/voice
 
 Talk to your app, with every model running on your own computer. A conversation listens,
 knows when you've finished a sentence, says the reply while it is still being written, and
-stops when you talk over it. Anur's voice mode is built on it.
+stops when you talk over it. Anur's voice mode is built on it; the logo is Anur's sphere,
+speaking (`scripts/logo.mjs`).
 
 Two halves:
 
