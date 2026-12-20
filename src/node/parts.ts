@@ -80,6 +80,21 @@ export type DetectingPart = PartDetails & {
   listener: (context: PartContext) => Listener;
 };
 
+/**
+ * The end of a turn: whether the person has finished, by the sound of it, where a pause's
+ * length alone can't say. The voice falls at the end of "what are the risks here?" and
+ * hangs on "can you summarize…", however long the breath after it.
+ */
+export type EndingPart = PartDetails & {
+  name: string;
+  bytes?: number;
+  ready: Ready;
+  /** How sure it is (0 to 1) that the turn in this sound at 16 kHz is over: its end is the turn's end. */
+  finished: (pcm: Float32Array, context: PartContext) => Promise<number>;
+  /** Load it now, so the first turn isn't kept waiting on that. */
+  warm?: (context: PartContext) => Promise<void>;
+};
+
 export type HearContext = PartContext & {
   /** Told the words as they come, for a part that hears as the person speaks. */
   soFar?: (words: string) => void;

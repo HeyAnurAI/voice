@@ -7,6 +7,7 @@ export { VoiceEngine, defaultVoiceDir, type EngineOptions } from "./engine.ts";
 export type { EngineStatus, Models, PartState, Role, RoleModels } from "../catalog.ts";
 export type {
   DetectingPart,
+  EndingPart,
   HearContext,
   HearingPart,
   Listener,
@@ -22,6 +23,7 @@ export { moonshine } from "./models/moonshine.ts";
 export { parakeet } from "./models/parakeet.ts";
 export { phonon } from "./models/phonon.ts";
 export { silero } from "./models/silero.ts";
+export { smartTurn } from "./models/smart-turn.ts";
 export { firstOf } from "./first-of.ts";
 export { engineCalls } from "./calls.ts";
 export { serveStdio } from "./stdio.ts";

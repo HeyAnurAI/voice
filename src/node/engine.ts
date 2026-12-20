@@ -6,6 +6,7 @@ import type { EngineStatus, Models, PartState, Role, RoleModels, VoiceInfo } fro
 import {
   hasSpeech,
   type DetectingPart,
+  type EndingPart,
   type HearingPart,
   type Listener,
   type SpeakingPart,
@@ -16,7 +17,7 @@ const USERS = ".on";
 /** The folder inside the voice folder keeping each app's chosen models, a JSON file each. */
 const CHOSEN = ".chosen";
 
-const ROLES: readonly Role[] = ["hear", "hearTurn", "speak", "detect"];
+const ROLES: readonly Role[] = ["hear", "hearTurn", "speak", "detect", "endTurn"];
 /** Each kept state's role. */
 const ROLE_OF: Record<"hear" | "speak" | "turn", Role> = {
   hear: "hear",
@@ -29,8 +30,13 @@ const STATUS: Record<Role, keyof VoiceStatus | null> = {
   hearTurn: "turn",
   speak: "speak",
   detect: null,
+  endTurn: null,
 };
-type AnyPart = HearingPart | SpeakingPart | DetectingPart;
+type AnyPart = HearingPart | SpeakingPart | DetectingPart | EndingPart;
+/** The open microphone kept for telling whether a turn is over: Smart Turn hears eight seconds. */
+const KEPT = 8 * 16_000;
+/** Roles that may be left empty. */
+const OPTIONAL = new Set<Role>(["hearTurn", "detect", "endTurn"]);
 export type { EngineStatus, Models, PartState, Role, RoleModels };
 
 /** Each fetched role's state, kept inside: the turn's is `turn`. */
@@ -68,6 +74,8 @@ export type EngineOptions = {
   speak: SpeakingPart;
   /** Tells whether sound is a voice at all: without it, loudness decides. */
   detect?: DetectingPart;
+  /** Tells whether a turn is over by its sound (`finished`): without it, a pause's length decides. */
+  endTurn?: EndingPart;
   /**
    * Which app this is, for a folder several apps share: the models' files go only once none has
    * voice on, and `wasOn` remembers it between runs. This run alone when left out.
@@ -79,6 +87,7 @@ export type EngineOptions = {
     hearTurn?: readonly HearingPart[];
     speak?: readonly SpeakingPart[];
     detect?: readonly DetectingPart[];
+    endTurn?: readonly EndingPart[];
   };
 };
 
@@ -104,6 +113,7 @@ export class VoiceEngine {
   private turn: HearingPart | null;
   private speaking: SpeakingPart;
   private speech: DetectingPart | undefined;
+  private ending: EndingPart | undefined;
   private readonly who: string;
   /** Every part each role may have, the given one first. */
   private readonly pool: Record<Role, readonly AnyPart[]>;
@@ -114,6 +124,7 @@ export class VoiceEngine {
     this.turn = options.hearTurn ?? null;
     this.speaking = options.speak;
     this.speech = options.detect;
+    this.ending = options.endTurn;
     // This run alone: two apps that don't say which they are never switch off each other's models.
     this.who = options.app ?? `run-${String(process.pid)}`;
     const c = options.choices ?? {};
@@ -124,6 +135,7 @@ export class VoiceEngine {
       hearTurn: unique([options.hearTurn, ...(c.hearTurn ?? [])]),
       speak: unique([options.speak, ...(c.speak ?? [])]),
       detect: unique([options.detect, ...(c.detect ?? [])]),
+      endTurn: unique([options.endTurn, ...(c.endTurn ?? [])]),
     };
   }
 
@@ -132,6 +144,7 @@ export class VoiceEngine {
     if (role === "hear") return this.hearing;
     if (role === "hearTurn") return this.turn;
     if (role === "speak") return this.speaking;
+    if (role === "endTurn") return this.ending ?? null;
     return this.speech ?? null;
   }
 
@@ -145,12 +158,12 @@ export class VoiceEngine {
         ? "ready"
         : key
           ? this.now[key]
-          : this.speechReady
+          : (role === "endTurn" ? this.endingReady : this.speechReady)
             ? "ready"
             : "none";
       return {
         chosen: chosen?.name ?? null,
-        optional: role === "hearTurn" || role === "detect",
+        optional: OPTIONAL.has(role),
         state,
         options: await Promise.all(
           this.pool[role].map(async (p) => ({
@@ -164,8 +177,8 @@ export class VoiceEngine {
         ),
       };
     };
-    const [hear, hearTurn, speak, detect] = await Promise.all(ROLES.map(one));
-    return { hear, hearTurn, speak, detect } as Models;
+    const [hear, hearTurn, speak, detect, endTurn] = await Promise.all(ROLES.map(one));
+    return { hear, hearTurn, speak, detect, endTurn } as Models;
   }
 
   /**
@@ -175,8 +188,7 @@ export class VoiceEngine {
   async choose(role: Role, name: string | null): Promise<void> {
     const part = name === null ? null : (this.pool[role].find((p) => p.name === name) ?? null);
     if (name !== null && !part) throw new Error(`No part named ${name} for ${role}.`);
-    if (part === null && (role === "hear" || role === "speak"))
-      throw new Error(`${role} can't be left empty.`);
+    if (part === null && !OPTIONAL.has(role)) throw new Error(`${role} can't be left empty.`);
     if (this.current(role)?.name === (part?.name ?? null)) return;
     const was = this.current(role);
     this.set(role, part);
@@ -187,6 +199,7 @@ export class VoiceEngine {
     await this.saveChoices();
     if (!this.on) return;
     if (role === "detect") void this.makeSpeech();
+    else if (role === "endTurn") void this.makeEnding();
     else if (part) void this.make(STATUS[role] as keyof VoiceStatus, part as HearingPart);
   }
 
@@ -206,6 +219,9 @@ export class VoiceEngine {
     } else if (role === "speak") {
       this.speaking = part as SpeakingPart;
       this.mark("speak", "none");
+    } else if (role === "endTurn") {
+      this.ending = (part as EndingPart | null) ?? undefined;
+      this.endingReady = false;
     } else {
       this.speech = (part as DetectingPart | null) ?? undefined;
       this.speechReady = false;
@@ -236,7 +252,7 @@ export class VoiceEngine {
     for (const role of ROLES) {
       const name = names[role];
       if (name === undefined) continue;
-      if (name === null && (role === "hearTurn" || role === "detect")) this.set(role, null);
+      if (name === null && OPTIONAL.has(role)) this.set(role, null);
       const part = this.pool[role].find((p) => p.name === name);
       if (part) this.set(role, part);
     }
@@ -255,6 +271,10 @@ export class VoiceEngine {
     );
   }
   private speechReady = false;
+  private endingReady = false;
+  /** The open microphone's last eight seconds, as `listen` was given it, and how much of it there is. */
+  private kept = new Float32Array(KEPT);
+  private keptFor = 0;
   /** The open microphone's listener: one, kept while its sound keeps coming. */
   private live: Listener | null = null;
 
@@ -264,16 +284,26 @@ export class VoiceEngine {
   /** Each role's part's state, whether voice is on, and how far a download has come. */
   async status(): Promise<EngineStatus> {
     const coming = this.on && Object.values(this.now).some((p) => p !== "ready");
-    const all = [this.hearing, this.turn ?? undefined, this.speaking, this.speech].reduce(
-      (sum, p) => sum + (p?.bytes ?? 0),
-      0,
-    );
+    const all = [
+      this.hearing,
+      this.turn ?? undefined,
+      this.speaking,
+      this.speech,
+      this.ending,
+    ].reduce((sum, p) => sum + (p?.bytes ?? 0), 0);
     const progress = coming && all ? Math.min(0.99, (await bytesIn(this.dir)) / all) : null;
     const detect: PartState = !this.speech ? "ready" : this.speechReady ? "ready" : "none";
+    const endTurn: PartState = !this.ending ? "ready" : this.endingReady ? "ready" : "none";
     return {
       on: this.on,
       progress,
-      parts: { hear: this.now.hear, hearTurn: this.now.turn, speak: this.now.speak, detect },
+      parts: {
+        hear: this.now.hear,
+        hearTurn: this.now.turn,
+        speak: this.now.speak,
+        detect,
+        endTurn,
+      },
       errors: { ...this.failed },
     };
   }
@@ -318,7 +348,9 @@ export class VoiceEngine {
     await this.getting?.catch(() => undefined);
     this.now = { hear: "none", speak: "none", turn: "none" };
     this.speechReady = false;
+    this.endingReady = false;
     this.live = null;
+    this.keptFor = 0;
     for (const part of this.everyPart()) await part.close?.().catch(() => undefined);
   }
 
@@ -328,6 +360,7 @@ export class VoiceEngine {
     this.getting ??= Promise.all([
       this.make("hear", this.hearing),
       this.makeSpeech(),
+      this.makeEnding(),
       this.make("speak", this.speaking),
       // The larger model comes after: voice works on the quick one until it is here.
       this.turn ? this.make("turn", this.turn) : Promise.resolve(),
@@ -411,6 +444,25 @@ export class VoiceEngine {
     }
   }
 
+  /** Small and not shown in the status, as the detector: until it is here, a pause's length decides. */
+  private async makeEnding(): Promise<void> {
+    const part = this.ending;
+    if (!part) return;
+    try {
+      await part.ready({
+        dir: this.dir,
+        fetching: () => undefined,
+        signal: this.fetchSignal(part),
+      });
+      if (part === this.ending) this.endingReady = !this.stop.signal.aborted;
+      delete this.failed.endTurn;
+    } catch (e) {
+      if (this.on && part === this.ending)
+        this.failed.endTurn = e instanceof Error ? e.message : String(e);
+      if (this.on) console.warn(`Voice couldn't get ${part.name} ready:`, e);
+    }
+  }
+
   /**
    * How sure each 32 ms of the open microphone is a voice; null when that can't be told.
    * `fresh` is a microphone just opened: nothing heard before belongs to it.
@@ -419,14 +471,37 @@ export class VoiceEngine {
     pcm: Float32Array,
     { fresh = false }: { fresh?: boolean } = {},
   ): Promise<number[] | null> {
+    this.keep(pcm, fresh);
     if (!this.speech || !this.speechReady) return null;
     if (fresh || !this.live) this.live = this.speech.listener({ dir: this.dir });
     return this.live(pcm).catch(() => null);
   }
 
+  /** The open microphone's sound kept, for `finished`: the last eight seconds of it. */
+  private keep(pcm: Float32Array, fresh: boolean): void {
+    if (fresh) this.keptFor = 0;
+    const take = pcm.subarray(Math.max(0, pcm.length - KEPT));
+    this.kept.copyWithin(0, take.length);
+    this.kept.set(take, KEPT - take.length);
+    this.keptFor = Math.min(KEPT, this.keptFor + take.length);
+  }
+
+  /**
+   * How sure it is (0 to 1) that the person has finished, by the sound of the open microphone's
+   * last `ms` as `listen` was given it: the turn so far. Null when that can't be told.
+   */
+  async finished({ ms }: { ms: number }): Promise<number | null> {
+    const part = this.ending;
+    if (!part || !this.endingReady || this.keptFor === 0) return null;
+    const take = Math.min(this.keptFor, Math.max(0, Math.round((ms / 1000) * 16_000)));
+    if (!take) return null;
+    return part.finished(this.kept.slice(KEPT - take), { dir: this.dir }).catch(() => null);
+  }
+
   /** Voice mode was started: the models that hear are loaded now, not at the first words. */
   async warm(): Promise<void> {
     const at = { dir: this.dir };
+    if (this.endingReady) await this.ending?.warm?.(at).catch(() => undefined);
     if (this.now.hear === "ready") await this.hearing.warm?.(at).catch(() => undefined);
     if (this.now.turn === "ready") await this.turn?.warm?.(at).catch(() => undefined);
   }
