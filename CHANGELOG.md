@@ -5,6 +5,11 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Fixed
+
+- `npx voice` works again: 0.3.0 was published without its `voice` command, which npm 12
+  dropped from `package.json` as written. CI now fails if npm would change what is published.
+
 ## 0.3.0 (2026-12-20)
 
 ### Added

@@ -31,5 +31,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm test
+      # npm would publish something other than package.json says (0.3.0 lost its `voice` command).
+      - if: runner.os == 'Linux'
+        name: npm publishes package.json as written
+        run: |
+          npx --yes npm@latest publish --dry-run 2>&1 | tee publish.txt
+          ! grep -q "auto-corrected" publish.txt
       - run: pnpm test:browser
       - run: pnpm test:e2e
