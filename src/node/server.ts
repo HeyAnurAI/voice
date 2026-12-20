@@ -201,7 +201,15 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
   }
 
   async function file(res: ServerResponse, at: string): Promise<void> {
-    const rel = at === "/" ? "talk/index.html" : at.startsWith("/lib/") ? at.slice(5) : null;
+    // Browsers ask for /favicon.ico by themselves: the logo.
+    const rel =
+      at === "/"
+        ? "talk/index.html"
+        : at === "/favicon.ico"
+          ? "logo.svg"
+          : at.startsWith("/lib/")
+            ? at.slice(5)
+            : null;
     const full = rel === null ? null : path.resolve(lib, rel);
     if (!full || !full.startsWith(lib) || !TYPES[path.extname(full)])
       return send(res, 404, "Not here.");
