@@ -23,6 +23,9 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ### Fixed
 
+- Parakeet's model files are fetched again on a computer that doesn't have them: the revision
+  they were pinned to was removed upstream, so first runs failed with a 404. They are now pinned
+  to a revision with the same files, and every pinned download is checked daily in CI.
 - After talking over a reply on a stream an app made (a `MediaStreamAudioDestinationNode`), the
   whole line is heard, not only its end. (#8)
 

@@ -6,10 +6,10 @@ import { fetchTo, has } from "../fetch-to.ts";
 import type { EndingPart } from "../parts.ts";
 
 /** Smart Turn v3.2, quantised for a processor: Pipecat's, at the commit it was read at (2026-12-20). */
-const FILE = "smart-turn-v3.2-cpu.onnx";
-const FROM =
+export const FILE = "smart-turn-v3.2-cpu.onnx";
+export const FROM =
   "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/";
-const SHA256 = "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f";
+export const SHA256 = "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f";
 
 const RATE = 16_000;
 /** It hears the last eight seconds of a turn, as Whisper's 80 log-mel bands every 10 ms. */

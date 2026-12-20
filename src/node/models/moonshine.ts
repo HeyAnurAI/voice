@@ -6,7 +6,7 @@ import type { HearingPart } from "../parts.ts";
 
 /** Moonshine base, 8-bit: its two models and its tokenizer. */
 /** Moonshine's files at one revision, each checked against what its makers published there. */
-const HEAR_FILES = [
+export const HEAR_FILES = [
   {
     name: "onnx/encoder_model_quantized.onnx",
     sha256: "1dd9ab0a7f987113d30affcba5a068d11c8f90fa0223caa3e491ade431ad9751",
@@ -24,7 +24,7 @@ const HEAR_FILES = [
     sha256: "edaee394565d428ea98a663ae7209cdcfeefc5585c42d7a570ff7c986df2cd15",
   },
 ] as const;
-const HEAR_FROM =
+export const HEAR_FROM =
   "https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad/";
 
 /**

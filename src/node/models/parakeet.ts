@@ -8,7 +8,7 @@ import type { HearingPart } from "../parts.ts";
 
 /** Parakeet TDT 0.6B v3, 8-bit: the model a turn is acted on (hear-parakeet.ts), at one revision, each file checked. */
 const TURN_DIR = "parakeet-tdt-0.6b-v3";
-const TURN_FILES = [
+export const TURN_FILES = [
   {
     name: "encoder-model.int8.onnx",
     sha256: "6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09",
@@ -22,8 +22,8 @@ const TURN_FILES = [
     sha256: "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
   },
 ] as const;
-const TURN_FROM =
-  "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/36f28a2de19134f6ff12d6fe9da639041b92ae7f/";
+export const TURN_FROM =
+  "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/676e7dfc730a954fba4463b3c03611ab513fa273/";
 
 const RATE = 16_000;
 const N_FFT = 512;
