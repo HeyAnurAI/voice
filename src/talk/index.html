@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Voice</title>
+    <link rel="icon" type="image/svg+xml" href="/lib/logo.svg" />
     <style>
       :root {
         color-scheme: light dark;
@@ -57,6 +58,9 @@
         border-bottom: 1px solid var(--line);
       }
       header .name {
+        display: flex;
+        align-items: center;
+        gap: 9px;
         font-weight: 650;
         font-size: 15px;
       }
@@ -165,28 +169,15 @@
         align-content: center;
         gap: 18px;
       }
+      /* The logo, speaking: its bars move with whoever is talking. */
       .orb {
-        width: 132px;
-        height: 132px;
-        border-radius: 50%;
-        background:
-          radial-gradient(circle at 40% 35%, var(--accent-soft), transparent 70%), var(--bg);
-        display: grid;
-        place-items: center;
-        border: 1px solid var(--line);
+        width: 140px;
+        height: 140px;
       }
-      .bars {
-        display: flex;
-        gap: 4px;
-        align-items: center;
-        height: 44px;
-      }
-      .bars i {
-        width: 5px;
-        height: 6px;
-        border-radius: 3px;
-        background: var(--accent);
-        transition: height 80ms linear;
+      .orb svg {
+        display: block;
+        width: 100%;
+        height: 100%;
       }
       #phase {
         font-weight: 600;
@@ -469,7 +460,7 @@
   </head>
   <body>
     <header>
-      <span class="name">Voice</span>
+      <span class="name"><img src="/lib/logo.svg" width="24" height="24" alt="" />Voice</span>
       <span class="where" id="where"></span>
       <span class="grow"></span>
       <span class="pill"
@@ -480,11 +471,8 @@
 
     <main>
       <section>
-        <div class="head">Voice</div>
         <div class="voice">
-          <div class="orb">
-            <div class="bars" id="bars"><i></i><i></i><i></i><i></i><i></i></div>
-          </div>
+          <div class="orb" id="orb"></div>
           <div id="phase"></div>
           <div class="levels">
             <div>
@@ -515,7 +503,6 @@
       </section>
 
       <section id="settings">
-        <div class="head">Settings</div>
         <div class="settings">
           <div class="group">
             <h3>Agent</h3>

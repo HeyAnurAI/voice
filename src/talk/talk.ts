@@ -17,6 +17,7 @@ import {
   type RoleModels,
   type VoiceNow,
 } from "../index.ts";
+import { LOGO_HEIGHTS, logoDots } from "../logo.ts";
 
 const post = async (to: string, body: unknown): Promise<unknown> => {
   const res = await fetch(to, {
@@ -132,15 +133,45 @@ function render(): void {
 conversation.subscribe(render);
 render();
 
-// The waves and the two meters move straight on the page, never through a render.
-const bars = [...$("bars").children] as HTMLElement[];
+// The orb is the logo, speaking: at rest it is the logo, and with sound its bars rise and
+// fall with it. It and the two meters move straight on the page, never through a render.
+const SVG = "http://www.w3.org/2000/svg";
+const orb = document.createElementNS(SVG, "svg");
+orb.setAttribute("viewBox", "0 0 64 64");
+const disc = document.createElementNS(SVG, "circle");
+for (const [k, v] of Object.entries({ cx: "32", cy: "32", r: "30" })) disc.setAttribute(k, v);
+const orbDots = document.createElementNS(SVG, "g");
+orb.append(disc, orbDots);
+$("orb").append(orb);
+const drawOrb = (heights: readonly number[]) => {
+  orbDots.replaceChildren(
+    ...logoDots(heights).map((d) => {
+      const c = document.createElementNS(SVG, "circle");
+      c.setAttribute("cx", String(d.cx));
+      c.setAttribute("cy", String(d.cy));
+      c.setAttribute("r", String(d.r));
+      c.setAttribute("fill", d.fill);
+      return c;
+    }),
+  );
+};
+drawOrb(LOGO_HEIGHTS);
 let you = 0;
 let agent = 0;
+let drawing = false;
 const waves = () => {
-  const level = Math.max(you, agent);
-  [0.4, 0.75, 1, 0.75, 0.4].forEach((k, i) => {
-    const bar = bars[i];
-    if (bar) bar.style.height = `${String(Math.round(6 + level * 38 * k))}px`;
+  if (drawing) return;
+  drawing = true;
+  requestAnimationFrame(() => {
+    drawing = false;
+    const level = Math.max(you, agent);
+    const t = performance.now() / 1000;
+    // Each bar its own way, so the sound looks like speech and not a pulse.
+    drawOrb(
+      LOGO_HEIGHTS.map(
+        (h, c) => h * (1 + level * 0.9 * (0.55 + 0.45 * Math.sin(t * 7 + c * 1.9))) + level * 0.1,
+      ),
+    );
   });
 };
 conversation.onLevel((level) => {
