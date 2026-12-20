@@ -34,4 +34,11 @@ export { phonon } from "./models/phonon.ts";
 export { appleSpeech, preferApple } from "./models/apple.ts";
 export { serve, defaultEngine, type ServeOptions, type VoiceServer } from "./server.ts";
 export { commandAgent } from "./command.ts";
-export { claudeCodeAgent, echoAgent, installedAgents, type AgentChoice } from "./agents.ts";
+export {
+  claudeCodeAgent,
+  codexAgent,
+  echoAgent,
+  installedAgents,
+  type AgentChoice,
+  type AgentModel,
+} from "./agents.ts";

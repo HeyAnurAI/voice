@@ -139,6 +139,10 @@ export type ReplyEvent =
 export type Turn = {
   /** Aborts when the person stops the answer ("never mind", `cancel`, `stop`): stop the work. */
   signal: AbortSignal;
+  /** The model the person picked for the agent, by its name; the agent's own default when left out. */
+  model?: string;
+  /** The effort the person picked ("low" … "max"); the agent's own default when left out. */
+  effort?: string;
 };
 
 /**

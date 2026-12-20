@@ -17,7 +17,7 @@ export function commandAgent(command: string, options: { cwd?: string } = {}): A
         // Its own process group, so a stop reaches what the shell started too.
         detached: !windows,
         windowsHide: true,
-        stdio: ["pipe", "pipe", "inherit"],
+        stdio: ["pipe", "pipe", "pipe"],
         ...(options.cwd ? { cwd: options.cwd } : {}),
       });
       const stop = () => {
@@ -30,15 +30,44 @@ export function commandAgent(command: string, options: { cwd?: string } = {}): A
         }
       };
       signal.addEventListener("abort", stop, { once: true });
-      child.on("error", () => undefined);
+      // What it says went wrong, still shown where the server runs, and kept to say aloud.
+      let errors = "";
+      child.stderr.on("data", (chunk: Buffer) => {
+        process.stderr.write(chunk);
+        errors = (errors + chunk.toString("utf8")).slice(-4000);
+      });
+      const ended = new Promise<number | null>((resolve) => {
+        child.on("close", resolve);
+        child.on("error", () => {
+          resolve(null);
+        });
+      });
       child.stdin.on("error", () => undefined);
       child.stdin.end(`${line}\n`);
       child.stdout.setEncoding("utf8");
+      let said = false;
       try {
-        for await (const chunk of child.stdout) yield chunk as string;
+        for await (const chunk of child.stdout) {
+          said ||= (chunk as string).trim() !== "";
+          yield chunk as string;
+        }
+        const code = await ended;
+        // It failed without a word: why, so the person hears it rather than nothing.
+        if (!said && code !== 0 && !signal.aborted)
+          yield `The agent couldn't answer: ${why(errors)}`;
       } finally {
         signal.removeEventListener("abort", stop);
       }
     },
   });
+}
+
+/** The last thing a tool said went wrong, as plain words: colours out, one line. */
+function why(errors: string): string {
+  const lines = errors
+    .replace(/\u001b\[[0-9;]*m/g, "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return (lines.at(-1) ?? "it stopped with an error.").slice(0, 300);
 }

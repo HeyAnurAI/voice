@@ -30,6 +30,7 @@ function quiet(): Uint8Array {
 }
 
 const said: string[] = [];
+const tunes: string[] = [];
 let server: VoiceServer;
 let browser: Browser;
 
@@ -56,7 +57,13 @@ beforeAll(async () => {
         id: "first",
         label: "First",
         about: "the one to begin with",
-        agent: async function* (line) {
+        models: [
+          { name: "quick", label: "Quick", efforts: ["low", "high"] },
+          { name: "deep", label: "Deep", efforts: ["max"] },
+        ],
+        defaults: { model: "quick", effort: "low" },
+        agent: async function* (line, turn) {
+          tunes.push(`${turn.model ?? ""}/${turn.effort ?? ""}`);
           yield `You said ${line}. `;
           yield "That is all.";
         },
@@ -95,6 +102,23 @@ describe("the talk page", () => {
       "Maeve",
     ]);
 
+    // Settings runs the full height, beside the events.
+    const settings = await page.locator("#settings").boundingBox();
+    const events = await page.locator("footer").boundingBox();
+    expect((settings?.y ?? 0) + (settings?.height ?? 0)).toBeGreaterThanOrEqual(
+      (events?.y ?? 0) + (events?.height ?? 0) - 1,
+    );
+    expect(await page.locator("#agentModel option").allTextContents()).toEqual([
+      "Its own default",
+      "Quick",
+      "Deep",
+    ]);
+    expect(await page.inputValue("#agentEffort")).toBe("low");
+    await page.selectOption("#agentEffort", "high");
+    await page.waitForFunction(
+      () => (document.querySelector("#agentEffort") as HTMLSelectElement).value === "high",
+    );
+
     await page.fill("#type", "launch plan");
     await page.press("#type", "Enter");
     await page.waitForFunction(
@@ -111,8 +135,10 @@ describe("the talk page", () => {
       expect.arrayContaining(["heard", "asked", "words", "speaking"]),
     );
 
+    expect(tunes).toEqual(["quick/high"]);
     await page.click("#agents input[value=second]");
     await page.waitForSelector("#agents input[value=second]:checked");
+    await page.waitForSelector("#tune", { state: "hidden" });
     await page.fill("#type", "again");
     await page.press("#type", "Enter");
     await page.waitForFunction(() =>

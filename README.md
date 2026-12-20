@@ -27,7 +27,10 @@ your microphone and speakers; and every event as it happens. The first run fetch
 (about 800 MB) behind it, and the page shows how far along they are.
 
 Claude Code, Codex and Gemini are offered when they are installed (Claude Code keeps one
-session for the whole conversation), and Echo, which says back what it heard. `--agent` adds
+session for the whole conversation), and Echo, which says back what it heard. Pick each one's
+model and effort on the page: Claude Code begins on Haiku at low effort, which answers in
+about two seconds, and Codex on the first model its catalog lists, at low. An agent that fails
+says why, rather than nothing. `--agent` adds
 any other command: each line you say goes to its stdin, and what it prints is said back as it
 comes (`ollama run llama3`, your own script). The page can only pick from these; it can't run
 a command of its own.
@@ -59,6 +62,11 @@ console.log(`Talk at ${server.url}`);
 | `engine` | A `VoiceEngine`. The models that come with this package when left out (`defaultEngine()`).       |
 | `port`   | 4400 by default; 0 for any free port.                                                            |
 | `host`   | `127.0.0.1` by default: this computer only.                                                      |
+
+An agent is given the model and effort picked for it on each line (`turn.model`,
+`turn.effort`); an `AgentChoice` says which it offers (`models`, `efforts`, `defaults`), and the
+server takes only those. `installedAgents()`, `claudeCodeAgent()` and `codexAgent()` are the
+ones the CLI offers.
 
 `commandAgent("claude -p")` makes any command-line tool the agent. A run has no memory of the
 one before unless the tool keeps its own.
