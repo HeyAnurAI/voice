@@ -7,12 +7,14 @@ import { VoiceEngine, defaultVoiceDir } from "./src/node/engine.ts";
 import { moonshine } from "./src/node/models/moonshine.ts";
 import { parakeet } from "./src/node/models/parakeet.ts";
 import { silero } from "./src/node/models/silero.ts";
+import { smartTurn } from "./src/node/models/smart-turn.ts";
 import { voiceCommands } from "./src/node/testing.ts";
 import { wavOf } from "./src/node/wavs.ts";
 
 /**
  * The real models, for the testing kit's own test, where they are already on this computer
- * (VOICE_DIR, or the shared folder): never fetched for a test, so CI goes without.
+ * (VOICE_DIR, or the shared folder): never fetched for a test, so CI goes without. Smart Turn
+ * where it is there too, as `npx voice` has it.
  */
 const dir = process.env.VOICE_DIR ?? defaultVoiceDir();
 const here = (name: string) => existsSync(path.join(dir, name));
@@ -22,6 +24,7 @@ const engine = new VoiceEngine({
   hear: moonshine(),
   ...(here("parakeet-tdt-0.6b-v3") ? { hearTurn: parakeet() } : {}),
   detect: silero(),
+  ...(here("smart-turn") ? { endTurn: smartTurn() } : {}),
   // Replies as a moment of silence: what is said back isn't under test, and needs no model.
   speak: {
     name: "quiet",

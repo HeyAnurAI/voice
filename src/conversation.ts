@@ -26,7 +26,7 @@ import {
   words,
 } from "./text.ts";
 import { replyOf } from "./answer.ts";
-import { MID_MS, turnWait } from "./turn-end.ts";
+import { MID_MS, SURE, turnWait } from "./turn-end.ts";
 
 export type Phase = "listening" | "working" | "speaking";
 
@@ -307,7 +307,7 @@ export class Conversation {
   private lastCaption = 0;
   private lastHeard = "";
   /** The turn heard ahead, from the moment the sound dropped (`at`, the last loud moment it follows). */
-  private early: { at: number; heard: Promise<string> } | null = null;
+  private early: { at: number; heard: Promise<string>; text?: string } | null = null;
   /** Whether the turn sounds finished, asked once the sound dropped (`at`); `sure` comes later. */
   private verdict: { at: number; sure?: number | null } | null = null;
   /** Since when the words heard have been the same, the loudest the turn has been, and when it began. */
@@ -919,14 +919,19 @@ export class Conversation {
       return;
     }
     // The sound has dropped: the turn's hearing starts now, so that if this is the pause it is
-    // mostly done by the time the pause is long enough to act on. If they go on, it is dropped.
-    if (now - this.lastLoud > 250 && this.early?.at !== this.lastLoud) {
+    // mostly done by the time the pause is long enough to act on; at once where it sounds
+    // finished, as the turn may end as soon as it is heard. If they go on, it is dropped.
+    const verdict = this.verdict?.at === this.lastLoud ? this.verdict.sure : undefined;
+    const soundsFinished = verdict != null && verdict >= SURE;
+    if ((now - this.lastLoud > 250 || soundsFinished) && this.early?.at !== this.lastLoud) {
       const at = this.lastLoud;
       const turn = this.turn;
       const heard = this.hear(true);
-      this.early = { at, heard };
+      const early: { at: number; heard: Promise<string>; text?: string } = { at, heard };
+      this.early = early;
       // The surer words, as soon as they are known: whether the line is whole is judged on them.
       void heard.then((text) => {
+        early.text = text;
         if (turn !== this.turn || this.early?.at !== at || !text) return;
         if (words(text).join(" ") !== words(this.lastHeard).join(" "))
           this.sameSince = performance.now();
@@ -953,6 +958,8 @@ export class Conversation {
     const wait = turnWait({
       pauseMs: this.o.turnTaking?.pauseMs ?? PAUSE_MS,
       heard: this.lastHeard,
+      // The turn's own hearing, to its pause: captions may not have the last words yet.
+      heardAll: this.early?.at === this.lastLoud && this.early.text !== undefined,
       sure: this.verdict?.at === this.lastLoud ? this.verdict.sure : undefined,
     });
     if (

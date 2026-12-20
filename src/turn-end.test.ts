@@ -11,8 +11,15 @@ describe("when a turn is over", () => {
     expect(turnWait({ pauseMs, heard: "what are the risks here" })).toBe(800);
   });
 
-  it("is now where it sounds finished", () => {
-    expect(turnWait({ pauseMs, heard: "what are the risks here", sure: 0.93 })).toBe(0);
+  it("is now where it sounds finished and its words are all heard", () => {
+    expect(
+      turnWait({ pauseMs, heard: "what are the risks here", heardAll: true, sure: 0.93 }),
+    ).toBe(0);
+    // Captions so far, without its last words: "tell me more about the" may still be coming.
+    expect(turnWait({ pauseMs, heard: "tell me more", sure: 0.93 })).toBe(800);
+    expect(turnWait({ pauseMs, heard: "tell me more about the", heardAll: true, sure: 0.93 })).toBe(
+      800 + MID_MS,
+    );
   });
 
   it("is waited on as mid-thought only where it surely sounds unfinished", () => {
@@ -23,6 +30,6 @@ describe("when a turn is over", () => {
 
   it("waits on a line ending on 'about', however finished it sounds", () => {
     expect(turnWait({ pauseMs, heard: "tell me more about", sure: 0.9 })).toBe(800 + MID_MS);
-    expect(turnWait({ pauseMs, heard: "zoom in", sure: 0.9 })).toBe(0);
+    expect(turnWait({ pauseMs, heard: "zoom in", heardAll: true, sure: 0.9 })).toBe(0);
   });
 });
