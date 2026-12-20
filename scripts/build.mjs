@@ -5,6 +5,7 @@
  *   node scripts/build.mjs
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   copyFileSync,
@@ -22,6 +23,17 @@ mkdirSync("dist/node/models", { recursive: true });
 copyFileSync("src/tap.worklet.js", "dist/tap.worklet.js");
 copyFileSync("src/talk/index.html", "dist/talk/index.html");
 copyFileSync("brand/logo.svg", "dist/logo.svg");
+// The logo's address carries its own hash: a browser keeps a tab's icon by address, so a
+// new logo (or one it once failed to load) is fetched again.
+const logoHash = createHash("sha256")
+  .update(readFileSync("brand/logo.svg"))
+  .digest("hex")
+  .slice(0, 8);
+const page = "dist/talk/index.html";
+writeFileSync(
+  page,
+  readFileSync(page, "utf8").replaceAll("/lib/logo.svg", `/lib/logo.svg?v=${logoHash}`),
+);
 chmodSync("dist/node/cli.js", 0o755);
 copyFileSync("src/node/models/apple-hear.swift", "dist/node/models/apple-hear.swift");
 

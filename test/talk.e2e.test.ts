@@ -94,7 +94,11 @@ describe("the talk page", () => {
     const icon = await page.request.get(`${server.url}lib/logo.svg`);
     expect(icon.status()).toBe(200);
     expect(icon.headers()["content-type"]).toBe("image/svg+xml");
-    expect(await page.getAttribute("link[rel=icon]", "href")).toBe("/lib/logo.svg");
+    expect(await page.getAttribute("link[rel=icon]", "href")).toMatch(
+      /^\/lib\/logo\.svg\?v=[0-9a-f]{8}$/,
+    );
+    const ico = await page.request.get(`${server.url}favicon.ico`);
+    expect([ico.status(), ico.headers()["content-type"]]).toEqual([200, "image/svg+xml"]);
     await page.waitForSelector("#talk:not([disabled])");
     await page.waitForSelector("#agents input[value=first]:checked");
     expect(await page.locator("#model-hear option").allTextContents()).toEqual(["deaf · here"]);
