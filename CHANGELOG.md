@@ -5,6 +5,8 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+## 0.3.0 (2026-12-20)
+
 ### Added
 
 - Smart Turn v3 (`smartTurn()`, the engine's `endTurn` role): a turn ends by how it sounds, not
