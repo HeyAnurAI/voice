@@ -764,13 +764,13 @@ export class Conversation {
         await new Blob(this.chunks, { type: recorder.mimeType }).arrayBuffer(),
       );
       const all = sound.getChannelData(0);
-      const skip =
+      // Counted back from the recording's end: a stream an app made records nothing while
+      // nothing plays into it, so its recording is shorter than the time that passed.
+      const back =
         this.keepFrom > this.recordingSince
-          ? Math.round(((this.keepFrom - this.recordingSince) / 1000) * sound.sampleRate)
-          : 0;
-      const f = tail
-        ? all.subarray(Math.max(0, all.length - tail * sound.sampleRate))
-        : all.subarray(Math.min(skip, all.length));
+          ? Math.round(((performance.now() - this.keepFrom) / 1000) * sound.sampleRate)
+          : all.length;
+      const f = all.subarray(Math.max(0, all.length - (tail ? tail * sound.sampleRate : back)));
       const from = performance.now();
       const heard = (await this.o.engine.hear(pcm16(f), { turn })).trim();
       if (turn) {
