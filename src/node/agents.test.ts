@@ -28,8 +28,16 @@ beforeAll(() => {
   tool(
     "claude",
     [
-      'if [ -n "$VOICE_TEST_LOG" ]; then echo "start $*" >> "$VOICE_TEST_LOG"; fi',
+      'if [ -n "$VOICE_TEST_LOG" ]; then echo "start $$ $*" >> "$VOICE_TEST_LOG"; fi',
       'case "$*" in *--resume*) if [ -n "$VOICE_TEST_NOSESSION" ]; then echo "Error: No conversation found with session ID x" >&2; exit 1; fi;; esac',
+      // VOICE_TEST_STREAM: waits for its line, answers as Claude's events, then takes a while to end.
+      'if [ -n "$VOICE_TEST_STREAM" ]; then read line',
+      `echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"One. "}}}'`,
+      `echo '{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use","name":"Bash"}}}'`,
+      `echo '{"type":"stream_event","parent_tool_use_id":"t","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"A helper."}}}'`,
+      `echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Two."}}}'`,
+      'echo "{\\"type\\":\\"result\\",\\"result\\":\\"pid $$\\"}"',
+      'sleep "${VOICE_TEST_SLEEP:-0}"; echo "end $$" >> "$VOICE_TEST_LOG"; exit 0; fi',
       'sleep "${VOICE_TEST_SLEEP:-0}"',
       'echo "$@"',
       'if [ -n "$VOICE_TEST_LOG" ]; then echo "end" >> "$VOICE_TEST_LOG"; fi',
@@ -124,6 +132,7 @@ describe("Claude Code's session over a conversation", () => {
       .trim()
       .split("\n")
       .map((l) => (l.startsWith("start") ? (l.includes("--resume") ? "resume" : "new") : l));
+  // The runs counted here are the turns' own: none is started ahead.
   afterAll(() => {
     delete process.env.VOICE_TEST_LOG;
     delete process.env.VOICE_TEST_SLEEP;
@@ -134,7 +143,7 @@ describe("Claude Code's session over a conversation", () => {
     writeFileSync(log, "");
     process.env.VOICE_TEST_LOG = log;
     process.env.VOICE_TEST_SLEEP = "2";
-    const claude = claudeCodeAgent();
+    const claude = claudeCodeAgent({ startAhead: false });
     const stop = new AbortController();
     setTimeout(() => {
       stop.abort();
@@ -149,7 +158,7 @@ describe("Claude Code's session over a conversation", () => {
     writeFileSync(log, "");
     process.env.VOICE_TEST_LOG = log;
     process.env.VOICE_TEST_SLEEP = "2";
-    const claude = claudeCodeAgent();
+    const claude = claudeCodeAgent({ startAhead: false });
     const stop = new AbortController();
     setTimeout(() => {
       stop.abort();
@@ -167,11 +176,101 @@ describe("Claude Code's session over a conversation", () => {
     writeFileSync(log, "");
     process.env.VOICE_TEST_LOG = log;
     process.env.VOICE_TEST_SLEEP = "0.4";
-    const claude = claudeCodeAgent();
+    const claude = claudeCodeAgent({ startAhead: false });
     await Promise.all([
       run(claude.agent("one", { signal, messages: [], conversationId: "c" })),
       run(claude.agent("two", { signal, messages: [], conversationId: "c" })),
     ]);
     expect(runs()).toEqual(["new", "end", "resume", "end"]);
+  });
+});
+
+describe("Claude Code's answer as it is written", () => {
+  const log = path.join(bin, "stream.log");
+  const starts = () =>
+    readFileSync(log, "utf8")
+      .split("\n")
+      .filter((l) => l.startsWith("start"));
+  const events = async (answer: unknown) => {
+    const got: { kind: string; text?: string; label?: string; at: number }[] = [];
+    const from = performance.now();
+    for await (const e of answer as AsyncIterable<{ kind: string }>)
+      got.push({ ...e, at: performance.now() - from });
+    return got;
+  };
+  beforeAll(() => {
+    writeFileSync(log, "");
+    process.env.VOICE_TEST_LOG = log;
+    process.env.VOICE_TEST_STREAM = "1";
+  });
+  afterAll(() => {
+    delete process.env.VOICE_TEST_LOG;
+    delete process.env.VOICE_TEST_STREAM;
+    delete process.env.VOICE_TEST_SLEEP;
+  });
+
+  it("gives its words and steps as events, and its end before the run ends", async () => {
+    process.env.VOICE_TEST_SLEEP = "1";
+    const claude = claudeCodeAgent({ startAhead: false });
+    const got = await events(claude.agent("hi", { signal, messages: [], conversationId: "c" }));
+    expect(got.map(({ at: _, ...e }) => e)).toEqual([
+      { kind: "text", text: "One. " },
+      { kind: "step", label: "Bash" },
+      { kind: "text", text: "Two." },
+      { kind: "done" },
+    ]);
+    expect(got.at(-1)?.at).toBeLessThan(800);
+    // The next turn still waits for that run to end.
+    const from = performance.now();
+    await events(claude.agent("again", { signal, messages: [], conversationId: "c" }));
+    expect(performance.now() - from).toBeGreaterThan(900);
+    expect(readFileSync(log, "utf8").match(/^end/gm)).toHaveLength(2);
+  });
+
+  it("starts the next line's run as an answer ends, and gives it the line when it comes", async () => {
+    writeFileSync(log, "");
+    process.env.VOICE_TEST_SLEEP = "0";
+    const claude = claudeCodeAgent();
+    const turn = { signal, messages: [], conversationId: "c", model: "haiku" };
+    await events(claude.agent("first", turn));
+    await expect.poll(() => starts().length).toBe(2);
+    const ahead = /^start (\d+) .*--resume/.exec(starts()[1] ?? "")?.[1];
+    expect(ahead).toBeTruthy();
+    // No line yet, no answer: it waits.
+    expect(readFileSync(log, "utf8").match(/^end/gm)).toHaveLength(1);
+    const second = await events(claude.agent("second", turn));
+    expect(second.at(-1)).toMatchObject({ kind: "done" });
+    await expect.poll(() => readFileSync(log, "utf8")).toContain(`end ${ahead ?? ""}`);
+    // Another model: the waiting run is stopped, and one on that model answers.
+    await expect.poll(() => starts().length).toBe(3);
+    const other = await events(claude.agent("third", { ...turn, model: "opus" }));
+    expect(other.at(-1)).toMatchObject({ kind: "done" });
+    expect(starts().filter((l) => l.includes("--model opus")).length).toBeGreaterThan(0);
+    await claude.close?.();
+  });
+
+  it("stops the run started ahead when it is closed", async () => {
+    // Its own log: a run another test left waiting doesn't write here.
+    const own = path.join(bin, "close.log");
+    writeFileSync(own, "");
+    process.env.VOICE_TEST_LOG = own;
+    process.env.VOICE_TEST_SLEEP = "0";
+    const claude = claudeCodeAgent();
+    await events(claude.agent("first", { signal, messages: [], conversationId: "d" }));
+    const begun = () => readFileSync(own, "utf8").match(/^start \d+ .*--resume.*$/gm) ?? [];
+    await expect.poll(() => begun().length).toBe(1);
+    process.env.VOICE_TEST_LOG = log;
+    const ahead = Number(/^start (\d+) /.exec(begun()[0] ?? "")?.[1]);
+    const alive = () => {
+      try {
+        process.kill(ahead, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    expect(alive()).toBe(true);
+    await claude.close?.();
+    await expect.poll(alive).toBe(false);
   });
 });

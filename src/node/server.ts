@@ -206,9 +206,11 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
     const stop = new AbortController();
     answering.add(stop);
     stop.signal.addEventListener("abort", () => answering.delete(stop), { once: true });
-    // The page stopped the answer (or went): the agent's work stops too.
+    // The page stopped the answer (or went): the agent's work stops too. Not once the answer
+    // is over: the page goes then, and the agent's run is left to end by itself.
+    let over = false;
     res.on("close", () => {
-      if (!res.writableFinished) stop.abort();
+      if (!res.writableFinished && !over) stop.abort();
     });
     res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
     try {
@@ -231,7 +233,9 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
       };
       for await (const e of await replyOf(() => agent(line.trim(), turn))) {
         if (stop.signal.aborted) break;
+        if (over) continue;
         res.write(`${JSON.stringify(e)}\n`);
+        over = e.kind === "done" || e.kind === "error";
       }
     } catch (e) {
       // The page is told why, rather than given silence.
@@ -295,6 +299,7 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
       });
       // The engine it made itself is its to let go of; one it was given is the caller's.
       if (!options.engine) await engine.close();
+      for (const a of agents) await a.close?.();
     },
   };
 }
