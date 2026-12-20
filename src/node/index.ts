@@ -29,3 +29,5 @@ export { moonshine, MOONSHINE_DIR } from "./models/moonshine.ts";
 export { parakeet } from "./models/parakeet.ts";
 export { phonon } from "./models/phonon.ts";
 export { appleSpeech, preferApple } from "./models/apple.ts";
+export { serve, defaultEngine, type ServeOptions, type VoiceServer } from "./server.ts";
+export { commandAgent } from "./command.ts";

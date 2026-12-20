@@ -1,0 +1,146 @@
+import { mkdtempSync } from "node:fs";
+import { request } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { Agent } from "../conversation.ts";
+import { VoiceEngine } from "./engine.ts";
+import type { HearingPart, SpeakingPart } from "./parts.ts";
+import { serve, type VoiceServer } from "./server.ts";
+
+const hearing: HearingPart = {
+  name: "fake-hear",
+  ready: () => Promise.resolve(),
+  hear: () => Promise.resolve("zoom in"),
+};
+const speaking: SpeakingPart = {
+  name: "fake-speak",
+  ready: () => Promise.resolve(),
+  speak: (_text, { piece }) => {
+    piece(new TextEncoder().encode("RIFF"));
+    return Promise.resolve();
+  },
+};
+const engine = () =>
+  new VoiceEngine({
+    dir: path.join(mkdtempSync(path.join(tmpdir(), "voice-server-")), "voice"),
+    hear: hearing,
+    speak: speaking,
+  });
+
+let open: VoiceServer | null = null;
+afterEach(async () => {
+  await open?.close();
+  open = null;
+});
+const start = async (agent?: Agent) => {
+  open = await serve({ engine: engine(), port: 0, ...(agent ? { agent } : {}) });
+  return open.url;
+};
+const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
+  fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+/** A request with a Host header of its own, which fetch won't send. */
+const raw = (url: string, at: string, host: string) =>
+  new Promise<number>((resolve) => {
+    const u = new URL(url);
+    request({ host: "127.0.0.1", port: u.port, path: at, headers: { host } }, (res) => {
+      res.resume();
+      resolve(res.statusCode ?? 0);
+    }).end();
+  });
+const until = async (ok: () => boolean) => {
+  for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 20));
+};
+
+describe("the server", () => {
+  it("gives the talk page and the engine's calls", async () => {
+    const url = await start();
+    const page = await fetch(url);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('src="/lib/talk/talk.js"');
+    let now = { hear: "" };
+    for (let i = 0; i < 50 && now.hear !== "ready"; i++) {
+      now = (await (await post(`${url}engine/status`, {})).json()) as { hear: string };
+      if (now.hear !== "ready") await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(now.hear).toBe("ready");
+    const heard = (await (await post(`${url}engine/hear`, { pcm: "AAAA" })).json()) as {
+      text: string;
+    };
+    expect(heard.text).toBe("zoom in");
+  });
+
+  it("streams the agent's answer, one event a line", async () => {
+    const url = await start(async function* (line) {
+      yield `Moving ${line}. `;
+      yield { kind: "step", label: "Reading" };
+      yield "Done.";
+    });
+    const res = await post(`${url}agent`, { line: "pricing" });
+    expect(res.headers.get("content-type")).toBe("application/x-ndjson");
+    const events = (await res.text())
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as unknown);
+    expect(events).toEqual([
+      { kind: "text", text: "Moving pricing. " },
+      { kind: "step", label: "Reading" },
+      { kind: "text", text: "Done." },
+    ]);
+  });
+
+  it("says back what it heard when given no agent", async () => {
+    const url = await start();
+    expect(await (await post(`${url}agent`, { line: "hello" })).text()).toBe(
+      `${JSON.stringify({ kind: "done", text: "You said: hello" })}\n`,
+    );
+  });
+
+  it("stops the agent's work when the page stops asking", async () => {
+    let stopped = false;
+    const url = await start(async function* (_line, { signal }) {
+      yield "Starting. ";
+      await new Promise<void>((r) => {
+        signal.addEventListener("abort", () => {
+          stopped = true;
+          r();
+        });
+      });
+    });
+    const ask = new AbortController();
+    const res = await fetch(`${url}agent`, {
+      method: "POST",
+      body: JSON.stringify({ line: "a long job" }),
+      signal: ask.signal,
+    });
+    const reader = res.body?.getReader();
+    await reader?.read();
+    ask.abort();
+    await until(() => stopped);
+    expect(stopped).toBe(true);
+  });
+
+  it("refuses another website, a name from outside, and switching the engine off", async () => {
+    const url = await start();
+    expect((await post(`${url}engine/status`, {}, { origin: "https://evil.example" })).status).toBe(
+      403,
+    );
+    expect((await post(`${url}engine/status`, {}, { origin: url.slice(0, -1) })).status).toBe(200);
+    expect(await raw(url, "/", "evil.example")).toBe(403);
+    expect(await raw(url, "/", `localhost:${new URL(url).port}`)).toBe(200);
+    expect((await post(`${url}engine/set`, { on: false })).status).toBe(404);
+    expect((await post(`${url}agent`, {})).status).toBe(400);
+  });
+
+  it("gives only the package's own page files", async () => {
+    const url = await start();
+    expect((await fetch(`${url}lib/talk/index.html`)).status).toBe(200);
+    expect(await raw(url, "/lib/../../package.json", "localhost")).toBe(404);
+    expect(await raw(url, "/lib/%2e%2e/%2e%2e/package.json", "localhost")).toBe(404);
+    expect((await fetch(`${url}lib/node/server.test.ts`)).status).toBe(404);
+  });
+});

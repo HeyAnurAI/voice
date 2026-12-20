@@ -14,6 +14,52 @@ Two halves:
 The page reaches the engine through `remoteEngine(call)`, whatever carries the calls:
 Electron's IPC, a socket, or the engine as a process of its own (`serveStdio`).
 
+## Try it
+
+```sh
+npm install @heyanurai/voice onnxruntime-node
+npx voice --agent "claude -p"
+```
+
+Open http://localhost:4400 and press Talk. The first run fetches the models (about 800 MB)
+behind it; the page shows how far along they are. `--agent` is any command: each line you
+say goes to its stdin, and what it prints is said back as it comes (`claude -p`,
+`ollama run llama3`, your own script). Without it, the page says back what it heard.
+
+## A server
+
+`serve` gives the same thing from your own code: a talk page at `/`, the engine at
+`POST /engine/<call>`, and your agent at `POST /agent`.
+
+```ts
+import { serve } from "@heyanurai/voice/node";
+
+const server = await serve({
+  agent: async function* (line, { signal }) {
+    const reply = await llm.stream({ prompt: line, signal });
+    for await (const chunk of reply) yield chunk.text;
+  },
+});
+console.log(`Talk at ${server.url}`);
+```
+
+| Option   | What                                                                                        |
+| -------- | ------------------------------------------------------------------------------------------- |
+| `agent`  | Answers each line, as a `Conversation`'s agent does. Says back what it heard when left out. |
+| `engine` | A `VoiceEngine`. The models that come with this package when left out (`defaultEngine()`).  |
+| `port`   | 4400 by default; 0 for any free port.                                                       |
+| `host`   | `127.0.0.1` by default: this computer only.                                                 |
+
+`commandAgent("claude -p")` makes any command-line tool the agent. A run has no memory of the
+one before unless the tool keeps its own.
+
+It answers only this computer, refuses requests from other websites (their `Origin`) and from
+names pointed at it from outside (its `Host`), and never lets the page switch the engine off.
+Give `host` only on a network you trust: whoever reaches it can talk to your agent.
+
+Your own page can talk to it too: `remoteEngine` with each call as a `POST` to
+`/engine/<call>`, and `remoteAgent("/agent")`, which reads the answer as it streams.
+
 ## A conversation
 
 ```ts
@@ -58,7 +104,8 @@ Calls: `start()`, `stop()`, `cancel()` (stop the answer), `send(text)` (a typed 
 
 A stream may also give events: `{ kind: "text", text }`, `{ kind: "step", label }` (words
 before it are said at once; the label shows while it works) and `{ kind: "done", text? }`.
-An agent that calls back rather than streams can push them into a `ReplyFeed`.
+An agent that calls back rather than streams can push them into a `ReplyFeed`, and one that
+runs on a server is `remoteAgent(url)`.
 
 Said to the conversation itself, and never asked of the agent: "say that again", "never
 mind", "stop listening", "goodbye".
@@ -112,11 +159,11 @@ asks that NVIDIA be credited where it is used. `appleSpeech` needs `apple-hear`,
 
 ## Tests
 
-`vitest run` for the rules and the engine; `pnpm test:browser` runs conversations in headless
-Chromium with a fake microphone.
+`pnpm test` for the rules, the engine and the server; `pnpm test:browser` runs conversations in
+headless Chromium with a fake microphone; `pnpm test:e2e` builds the package and talks to its
+talk page.
 
 ## Releasing
 
 Raise `version` in `package.json` in a commit on `main`, then `pnpm release`: it checks the
-tree is clean and up to date, runs the tests (browser ones too), builds, publishes to npm and
-tags the version. It needs `npm login` as a member of the `heyanurai` organization.
+tree is clean and up to date, runs every test, builds, publishes to npm and tags the version. It needs `npm login` as a member of the `heyanurai` organization.

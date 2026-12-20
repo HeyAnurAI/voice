@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Talk</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: #1d1d1f;
+        --faint: #8e8e93;
+        --line: #e5e5ea;
+        --paper: #ffffff;
+        --accent: #2f6fed;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ink: #f2f2f7;
+          --faint: #8e8e93;
+          --line: #38383a;
+          --paper: #1c1c1e;
+          --accent: #5b8cff;
+        }
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: var(--paper);
+        color: var(--ink);
+      }
+      main {
+        width: min(560px, 100vw - 48px);
+        display: grid;
+        gap: 28px;
+        justify-items: center;
+        text-align: center;
+      }
+      #status {
+        font-size: 13px;
+        color: var(--faint);
+        min-height: 18px;
+      }
+      #talk {
+        width: 96px;
+        height: 96px;
+        border-radius: 50%;
+        border: none;
+        background: var(--accent);
+        color: white;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          transform 0.15s ease,
+          opacity 0.15s ease;
+      }
+      #talk:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      #talk[data-on="true"] {
+        background: var(--ink);
+        color: var(--paper);
+      }
+      #talk:not(:disabled):active {
+        transform: scale(0.96);
+      }
+      #phase {
+        font-size: 13px;
+        letter-spacing: 0.02em;
+        color: var(--faint);
+        min-height: 18px;
+      }
+      #heard {
+        font-size: 15px;
+        color: var(--faint);
+        min-height: 20px;
+      }
+      #caption {
+        font-size: 22px;
+        line-height: 1.4;
+        min-height: 62px;
+      }
+      #caption .rest {
+        opacity: 0.4;
+      }
+      form {
+        width: 100%;
+        display: flex;
+        gap: 8px;
+      }
+      #type {
+        flex: 1;
+        font: inherit;
+        font-size: 15px;
+        padding: 10px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: transparent;
+        color: inherit;
+      }
+      #mute {
+        font: inherit;
+        font-size: 13px;
+        padding: 0 12px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: transparent;
+        color: var(--faint);
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="status">Getting ready…</div>
+      <button id="talk" disabled>Talk</button>
+      <div id="phase"></div>
+      <div id="heard"></div>
+      <div id="caption"></div>
+      <form id="form">
+        <input id="type" placeholder="Or type here" autocomplete="off" />
+        <button id="mute" type="button">Mute</button>
+      </form>
+    </main>
+    <script type="module" src="/lib/talk/talk.js"></script>
+  </body>
+</html>

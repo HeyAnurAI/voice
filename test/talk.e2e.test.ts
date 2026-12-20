@@ -1,0 +1,94 @@
+/**
+ * The built package end to end: `serve` from dist/, its talk page in Chromium with a fake
+ * microphone, a line typed, the agent's answer said and shown. Run by `pnpm test:e2e`.
+ */
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { chromium, type Browser } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+// The built package, as npm gives it.
+import { serve, VoiceEngine, type VoiceServer } from "../dist/node/index.js";
+
+/** A tenth of a second of silence, as a WAV. */
+function quiet(): Uint8Array {
+  const samples = 1600;
+  const wav = Buffer.alloc(44 + samples * 2);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + samples * 2, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(16_000, 24);
+  wav.writeUInt32LE(32_000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(samples * 2, 40);
+  return wav;
+}
+
+const said: string[] = [];
+let server: VoiceServer;
+let browser: Browser;
+
+beforeAll(async () => {
+  server = await serve({
+    port: 0,
+    engine: new VoiceEngine({
+      dir: path.join(mkdtempSync(path.join(tmpdir(), "voice-e2e-")), "voice"),
+      hear: { name: "deaf", ready: () => Promise.resolve(), hear: () => Promise.resolve("") },
+      speak: {
+        name: "quiet",
+        ready: () => Promise.resolve(),
+        speak: (text, { piece }) => {
+          said.push(text);
+          piece(quiet());
+          return Promise.resolve();
+        },
+      },
+    }),
+    agent: async function* (line) {
+      yield `You said ${line}. `;
+      yield "That is all.";
+    },
+  });
+  browser = await chromium.launch({
+    args: [
+      "--use-fake-ui-for-media-stream",
+      "--use-fake-device-for-media-stream",
+      "--autoplay-policy=no-user-gesture-required",
+    ],
+  });
+});
+
+afterAll(async () => {
+  await browser.close();
+  await server.close();
+});
+
+describe("the talk page", () => {
+  it("answers a typed line through the server's agent and engine", async () => {
+    const page = await browser.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(server.url);
+    await page.waitForSelector("#talk:not([disabled])");
+    await page.fill("#type", "launch plan");
+    await page.press("#type", "Enter");
+    await page.waitForFunction(
+      () => document.querySelector("#caption")?.textContent?.includes("That is all."),
+      undefined,
+      { timeout: 10_000 },
+    );
+    await page.waitForFunction(() => document.querySelector("#phase")?.textContent === "Listening");
+    expect(await page.textContent("#heard")).toBe("launch plan");
+    expect(said).toContain("You said launch plan.");
+    expect(said).toContain("That is all.");
+    expect(await page.textContent("#talk")).toBe("Stop");
+    await page.click("#talk");
+    expect(await page.textContent("#talk")).toBe("Talk");
+    expect(errors).toEqual([]);
+  });
+});

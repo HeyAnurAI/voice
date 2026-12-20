@@ -5,13 +5,23 @@
  *   node scripts/build.mjs
  */
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 rmSync("dist", { recursive: true, force: true });
 execFileSync("node_modules/.bin/tsc", ["-p", "tsconfig.build.json"], { stdio: "inherit" });
 mkdirSync("dist/node/models", { recursive: true });
 copyFileSync("src/tap.worklet.js", "dist/tap.worklet.js");
+copyFileSync("src/talk/index.html", "dist/talk/index.html");
+chmodSync("dist/node/cli.js", 0o755);
 copyFileSync("src/node/models/apple-hear.swift", "dist/node/models/apple-hear.swift");
 
 // Types point at the JavaScript beside them: tsc keeps the sources' ".ts" in declarations.

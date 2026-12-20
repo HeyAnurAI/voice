@@ -1,4 +1,4 @@
-import type { Engine } from "./conversation.ts";
+import type { Agent, Engine, ReplyEvent } from "./conversation.ts";
 
 /** The engine's calls by name (`engineCalls` in @heyanurai/voice/node), each with its arguments and answer. */
 export type EngineCall = <K extends keyof EngineWire>(
@@ -39,3 +39,35 @@ function base64Of(pcm: Int16Array): string {
 }
 
 const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+
+/**
+ * An agent that answers elsewhere, as `serve` answers at `/agent`: the line goes as
+ * `{ "line": … }` in a POST, and the reply comes back as one JSON event a line, as it is
+ * written. Stopping the answer (`Turn.signal`) ends the request, which stops the work there.
+ */
+export function remoteAgent(url: string | URL): Agent {
+  return (line, { signal }) => ({
+    async *[Symbol.asyncIterator]() {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ line }),
+        signal,
+      });
+      if (!res.ok || !res.body) throw new Error(`The agent answered ${String(res.status)}.`);
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let rest = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        rest += value;
+        for (let at = rest.indexOf("\n"); at >= 0; at = rest.indexOf("\n")) {
+          const one = rest.slice(0, at).trim();
+          rest = rest.slice(at + 1);
+          if (one) yield JSON.parse(one) as ReplyEvent;
+        }
+      }
+      if (rest.trim()) yield JSON.parse(rest) as ReplyEvent;
+    },
+  });
+}

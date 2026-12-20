@@ -1,0 +1,194 @@
+import { readFile } from "node:fs/promises";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { replyOf } from "../answer.ts";
+import type { Agent } from "../conversation.ts";
+import { engineCalls } from "./calls.ts";
+import { VoiceEngine } from "./engine.ts";
+import { moonshine } from "./models/moonshine.ts";
+import { parakeet } from "./models/parakeet.ts";
+import { phonon } from "./models/phonon.ts";
+import { silero } from "./models/silero.ts";
+
+export type ServeOptions = {
+  /** What answers each line. Says back what it heard when left out, to try the voice alone. */
+  agent?: Agent;
+  /** Hears and speaks. The models that come with this package when left out, fetched as it starts. */
+  engine?: VoiceEngine;
+  /** 4400 when left out; 0 for any free port. */
+  port?: number;
+  /**
+   * Where it listens: this computer only (127.0.0.1) when left out. Anything else lets
+   * other computers talk to the agent, so give it only on a network you trust.
+   */
+  host?: string;
+};
+
+export type VoiceServer = {
+  /** Where the talk page is. */
+  url: string;
+  /** Stops listening; the engine's files stay. */
+  close: () => Promise<void>;
+};
+
+/** Says back what was heard: the voice tried alone, before an agent is given. */
+const echo: Agent = (line) => `You said: ${line}`;
+
+/** The engine with the models that come with this package; `dir` as `VoiceEngine` takes it. */
+export function defaultEngine(options: { dir?: string } = {}): VoiceEngine {
+  return new VoiceEngine({
+    ...(options.dir ? { dir: options.dir } : {}),
+    hear: moonshine(),
+    hearTurn: parakeet(),
+    speak: phonon(),
+    detect: silero(),
+    app: "voice-server",
+  });
+}
+
+/** What a page may ask of the engine: never to switch it off, which removes its files. */
+const PAGE_CALLS = new Set(["status", "warm", "hear", "listen", "speak"]);
+/** The most a request may send: half a minute of sound, as base64, with room to spare. */
+const MOST_BYTES = 16 * 1024 * 1024;
+const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+};
+
+/**
+ * A server to talk to an agent from a browser: the talk page at `/`, the engine's calls at
+ * `POST /engine/<call>`, and the agent at `POST /agent`, which answers one JSON event a
+ * line as it is written. The engine starts fetching its models as the server starts.
+ */
+export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
+  const agent = options.agent ?? echo;
+  const engine = options.engine ?? defaultEngine();
+  const calls = engineCalls(() => engine);
+  const host = options.host ?? "127.0.0.1";
+  // The package's own files, as built: the page, its script and the library it imports.
+  const lib = fileURLToPath(new URL("../", import.meta.url));
+  // Known once it listens: its own address, by either name this computer goes by.
+  let origin = "";
+  const origins = new Set<string>();
+
+  const server = createServer();
+
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    // Another website can't ask this one anything, and neither can a name pointed at it
+    // from outside (DNS rebinding), while it listens on this computer only.
+    if (req.headers.origin && !origins.has(req.headers.origin)) {
+      return send(res, 403, "Not from here.");
+    }
+    if (LOOPBACK.has(host) && !LOOPBACK.has(hostname(req.headers.host))) {
+      return send(res, 403, "Not from here.");
+    }
+    const url = new URL(req.url ?? "/", origin);
+    if (req.method === "GET") return file(res, url.pathname);
+    if (req.method !== "POST") return send(res, 405, "Not allowed.");
+    const body = await bodyOf(req);
+    if (body === TOO_MUCH) return send(res, 413, "Too much.");
+    if (url.pathname === "/agent") return answer(res, body);
+    const call = /^\/engine\/(\w+)$/.exec(url.pathname)?.[1];
+    if (!call || !PAGE_CALLS.has(call)) return send(res, 404, "No such call.");
+    const result = await (calls[call as keyof typeof calls] as (a: unknown) => Promise<unknown>)(
+      body,
+    );
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(result));
+  }
+
+  async function answer(res: ServerResponse, body: unknown): Promise<void> {
+    const line = (body as { line?: unknown } | null)?.line;
+    if (typeof line !== "string" || !line.trim()) return send(res, 400, "No line.");
+    const stop = new AbortController();
+    // The page stopped the answer (or went): the agent's work stops too.
+    res.on("close", () => {
+      if (!res.writableFinished) stop.abort();
+    });
+    res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
+    try {
+      for await (const e of await replyOf(() => agent(line.trim(), { signal: stop.signal }))) {
+        if (stop.signal.aborted) break;
+        res.write(`${JSON.stringify(e)}\n`);
+      }
+    } catch (e) {
+      if (!stop.signal.aborted) console.warn("[voice] the agent failed:", e);
+    }
+    res.end();
+  }
+
+  async function file(res: ServerResponse, at: string): Promise<void> {
+    const rel = at === "/" ? "talk/index.html" : at.startsWith("/lib/") ? at.slice(5) : null;
+    const full = rel === null ? null : path.resolve(lib, rel);
+    if (!full || !full.startsWith(lib) || !TYPES[path.extname(full)])
+      return send(res, 404, "Not here.");
+    const text = await readFile(full).catch(() => null);
+    if (!text) return send(res, 404, "Not here.");
+    res.writeHead(200, { "content-type": TYPES[path.extname(full)] ?? "text/plain" });
+    res.end(text);
+  }
+
+  const port = await new Promise<number>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(options.port ?? 4400, host, () => {
+      resolve((server.address() as AddressInfo).port);
+    });
+  });
+  const shown = LOOPBACK.has(host) ? "localhost" : host.includes(":") ? `[${host}]` : host;
+  origin = `http://${shown}:${String(port)}`;
+  origins.add(origin);
+  if (LOOPBACK.has(host)) origins.add(`http://127.0.0.1:${String(port)}`);
+  server.on("request", (req: IncomingMessage, res: ServerResponse) => {
+    void handle(req, res).catch((e: unknown) => {
+      console.warn("[voice] a request failed:", e);
+      if (!res.headersSent) send(res, 500, "Something went wrong.");
+      else res.end();
+    });
+  });
+  void engine.setOn(true);
+  return {
+    url: `${origin}/`,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => {
+          resolve();
+        });
+      }),
+  };
+}
+
+/** A Host header's name, without its port. */
+function hostname(value: string | undefined): string {
+  if (!value) return "";
+  if (value.startsWith("[")) return value.slice(0, value.indexOf("]") + 1);
+  return value.split(":")[0] ?? "";
+}
+
+function send(res: ServerResponse, status: number, text: string): void {
+  res.writeHead(status, { "content-type": "text/plain; charset=utf-8" });
+  res.end(text);
+}
+
+const TOO_MUCH = Symbol("too much");
+
+/** The request's JSON; `TOO_MUCH` when it is larger than any call needs. */
+async function bodyOf(req: IncomingMessage): Promise<unknown> {
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > MOST_BYTES) return TOO_MUCH;
+    parts.push(chunk);
+  }
+  const text = Buffer.concat(parts).toString("utf8");
+  try {
+    return text ? (JSON.parse(text) as unknown) : {};
+  } catch {
+    return {};
+  }
+}

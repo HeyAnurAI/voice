@@ -18,7 +18,7 @@ export {
   type SpeakOptions,
   type Turn,
 } from "./conversation.ts";
-export { remoteEngine, type EngineCall, type EngineWire } from "./remote.ts";
+export { remoteAgent, remoteEngine, type EngineCall, type EngineWire } from "./remote.ts";
 export { ReplyFeed } from "./feed.ts";
 export { FILLERS } from "./fillers.ts";
 export { localCommand, type LocalCommand } from "./local.ts";
