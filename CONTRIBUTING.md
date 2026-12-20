@@ -23,10 +23,22 @@ pnpm release minor   # something new; before 1.0, also anything that breaks
 pnpm release major   # anything that breaks, from 1.0
 ```
 
-It works out the next version, runs every test, commits "Release x.y.z", publishes to npm, and
-pushes the commit and its tag `vx.y.z`. If publishing fails, the commit is undone and nothing is
-pushed. It needs `npm login` as a member of the `heyanurai` organization; npm asks for a
-browser approval each time.
+It works out the next version, runs every test, turns `CHANGELOG.md`'s Unreleased section into
+that version's, commits "Release x.y.z", and pushes the commit and its tag `vx.y.z`. The tag's
+workflow (`.github/workflows/release.yml`) tests it again, publishes it to npm with provenance
+through npm's trusted publishing (no token anywhere), and makes its GitHub Release from the
+changelog.
 
-Before 1.0, a minor release may break what came before, as semver allows; say what breaks in
-its release notes. From 1.0, breaking anything means a major release.
+Each pull request that people using the library will notice adds a line under Unreleased in
+`CHANGELOG.md`. Before 1.0, a minor release may break what came before, as semver allows; say
+what breaks there. From 1.0, breaking anything means a major release.
+
+## Checks
+
+Every pull request runs all three test suites on macOS, Linux and Windows (`ci.yml`), and
+`main` takes changes only through pull requests whose checks pass.
+
+## Reporting
+
+Bugs and ideas go in [issues](https://github.com/HeyAnurAI/voice/issues); security issues are
+reported privately (see [SECURITY.md](SECURITY.md)).

@@ -1,0 +1,16 @@
+name: Idea
+description: Something the library could do.
+labels: [idea]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you're trying to do
+      description: The app or conversation you're building, and where the library gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: shape
+    attributes:
+      label: What it could look like
+      description: An option, a part, an event. Optional.
