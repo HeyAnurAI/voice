@@ -138,7 +138,8 @@ export class TestConversation {
 
   /**
    * Says a sound to the conversation, and waits for what comes of it: the turn it heard and its
-   * reply, said to the end. Null where nothing was heard (a cough, a murmur).
+   * reply, said to the end, or stopped. Null where nothing was heard (a cough, a murmur). Where
+   * it was heard as more than one turn (cut off at a pause), the first; `turns` has them all.
    */
   async say(sound: Sound, options: SayOptions = {}): Promise<TestTurn | null> {
     const from = this.turns.length;
@@ -146,10 +147,10 @@ export class TestConversation {
     const until = Date.now() + (options.timeoutMs ?? 30_000);
     const quietUntil = Date.now() + (options.quietMs ?? 5_000);
     for (;;) {
-      const turn = this.turns.at(-1);
-      const heard = this.turns.length > from && turn && turn.at >= played.start;
-      if (heard && this.settled()) return turn;
-      if (!heard && Date.now() > quietUntil && this.settled()) return null;
+      // The first turn heard from it: words said over its reply after are turns of their own.
+      const turn = this.turns.slice(from).find((t) => t.at >= played.start);
+      if (turn && this.settled()) return turn;
+      if (!turn && Date.now() > quietUntil && this.settled()) return null;
       if (Date.now() > until)
         throw new Error(`Nothing came of the sound in ${String(options.timeoutMs ?? 30_000)} ms.`);
       await this.change(100);
