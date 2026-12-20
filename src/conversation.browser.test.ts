@@ -3,6 +3,7 @@ import {
   audioDevices,
   Conversation,
   type Agent,
+  type ConversationEvent,
   type ConversationOptions,
 } from "./conversation.ts";
 
@@ -348,4 +349,63 @@ describe("what the agent is given, and what it can't do", () => {
     expect(asked).toBe("goodbye");
     expect(conv.get().on).toBe(true);
   });
+});
+
+describe("talking over a reply", () => {
+  // A stream an app made (here, sound played into it) is silent, recording nothing, between lines.
+  it("hears the words after a cut-in on a stream the app made", async () => {
+    const src = new AudioContext({ sampleRate: 48_000 });
+    const dest = src.createMediaStreamDestination();
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = () => Promise.resolve(dest.stream);
+    const say = (seconds: number) => {
+      const n = Math.round(src.sampleRate * seconds);
+      const buf = src.createBuffer(1, n, src.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = 0.3 * Math.sin((2 * Math.PI * 220 * i) / src.sampleRate);
+      const node = src.createBufferSource();
+      node.buffer = buf;
+      node.connect(dest);
+      node.start();
+    };
+    const lines: string[] = [];
+    const events: ConversationEvent[] = [];
+    const conv = new Conversation({
+      engine: {
+        hear: (pcm) => {
+          // Words as long as the voice in the sound: the whole line only when all of it is there.
+          let loud = 0;
+          for (const x of pcm) if (Math.abs(x) > 1000) loud++;
+          const s = loud / 16_000;
+          const text = s > 2 ? "hold on give me the short version" : s > 0.1 ? "hold on there" : "";
+          return Promise.resolve(text);
+        },
+        speak: () => Promise.resolve(quiet(3)),
+      },
+      agent: (line) => {
+        lines.push(line);
+        return "First part of a long answer. Second part of it. Third part, and more.";
+      },
+      fillers: false,
+      onEvent: (e) => events.push(e),
+    });
+    open = conv;
+    try {
+      await conv.start();
+      await conv.send("tell me");
+      await until(() => conv.get().phase === "speaking");
+      await new Promise((r) => setTimeout(r, 1500));
+      say(2.5);
+      await until(
+        () =>
+          lines.length === 2 ||
+          events.some((e) => e.kind === "speaking" && e.text.startsWith("Third")),
+        15_000,
+      );
+      expect(events.some((e) => e.kind === "interrupted")).toBe(true);
+      expect(lines).toEqual(["tell me", "hold on give me the short version"]);
+    } finally {
+      navigator.mediaDevices.getUserMedia = real;
+    }
+  }, 30_000);
 });
