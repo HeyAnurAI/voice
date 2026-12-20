@@ -7,6 +7,9 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ### Added
 
+- Smart Turn v3 (`smartTurn()`, the engine's `endTurn` role): a turn ends by how it sounds, not
+  only by the pause after it. On 40 real recordings, turns close about 640 ms sooner (median
+  1,070 → 430 ms), with no more cut off. `npx voice` and `defaultEngine()` use it. (#13)
 - Claude Code's reply is said as it is written (`--output-format stream-json`), not once it has
   all been written: the first reply starts about 3 s sooner, later ones about 0.3 s sooner. (#10)
 - `claudeCodeAgent` starts the next line's run as each answer ends, so it is ready when the line
@@ -25,7 +28,7 @@ before 1.0, a minor release may change the interface, and says how here.
 
 - Parakeet's model files are fetched again on a computer that doesn't have them: the revision
   they were pinned to was removed upstream, so first runs failed with a 404. They are now pinned
-  to a revision with the same files, and every pinned download is checked daily in CI.
+  to a revision with the same files, and every pinned download is checked daily in CI. (#16)
 - After talking over a reply on a stream an app made (a `MediaStreamAudioDestinationNode`), the
   whole line is heard, not only its end. (#8)
 
