@@ -8,7 +8,7 @@ import { DEFAULT_PHONON_VOICE, PHONON_VOICES, phononVoice } from "../../phonon-v
 /** Phonon's runner, as its makers publish it, with each build's SHA-256. */
 const PTTS_VERSION = "0.8.2";
 /** By system and chip (`process.platform`-`process.arch`): the archive, its SHA-256, and the program in it. */
-const PTTS_BUILDS: Record<string, { file: string; sha256: string; program: string }> = {
+export const PTTS_BUILDS: Record<string, { file: string; sha256: string; program: string }> = {
   "darwin-arm64": {
     file: `ptts-${PTTS_VERSION}-aarch64-apple-darwin.tar.gz`,
     sha256: "eb6646628442881811203ce12cdbd5069aa8ea52fb9806f1adea89e58befc42b",
@@ -25,7 +25,7 @@ const PTTS_BUILDS: Record<string, { file: string; sha256: string; program: strin
     program: "ptts.exe",
   },
 };
-const PTTS_FROM = `https://github.com/gradium-ai/xn-ptts/releases/download/v${PTTS_VERSION}/`;
+export const PTTS_FROM = `https://github.com/gradium-ai/xn-ptts/releases/download/v${PTTS_VERSION}/`;
 
 /**
  * Phonon 31M (65 MB) through its makers' runner, `ptts` (9 MB), both Apache
