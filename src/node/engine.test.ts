@@ -155,3 +155,81 @@ describe("where the models are kept", () => {
     expect(engine.status().hear).toBe("none");
   });
 });
+
+describe("choosing models", () => {
+  const dirOf = () => path.join(mkdtempSync(path.join(tmpdir(), "anur-voice-")), "voice");
+  const speak = part("speak");
+
+  it("lists each role's parts, switches one, and keeps the choice for the next run", async () => {
+    const dir = dirOf();
+    const quick = { ...part("quick"), label: "Quick", about: "For captions", bytes: 10 };
+    const sure = { ...part("sure"), has: () => Promise.resolve(false) };
+    const engine = new VoiceEngine({
+      dir,
+      hear: quick,
+      speak,
+      choices: { hear: [sure] },
+      app: "a",
+    });
+    await engine.setOn(true);
+    await engine.fetchBehind();
+    let models = await engine.models();
+    expect(models.hear.chosen).toBe("quick");
+    expect(models.hear.options.map((o) => [o.name, o.label, o.here])).toEqual([
+      ["quick", "Quick", null],
+      ["sure", "sure", false],
+    ]);
+    expect(models.hearTurn).toMatchObject({ chosen: null, optional: true });
+    await engine.choose("hear", "sure");
+    await engine.fetchBehind();
+    models = await engine.models();
+    expect(models.hear).toMatchObject({ chosen: "sure", state: "ready" });
+
+    const again = new VoiceEngine({ dir, hear: quick, speak, choices: { hear: [sure] }, app: "a" });
+    await again.setOn(true);
+    expect((await again.models()).hear.chosen).toBe("sure");
+    const other = new VoiceEngine({ dir, hear: quick, speak, choices: { hear: [sure] }, app: "b" });
+    await other.setOn(true);
+    expect((await other.models()).hear.chosen).toBe("quick");
+  });
+
+  it("refuses a part it doesn't have, and an empty hearing or speaking", async () => {
+    const engine = new VoiceEngine({ dir: dirOf(), hear: part("quick"), speak });
+    await expect(engine.choose("hear", "whisper")).rejects.toThrow("No part named whisper");
+    await expect(engine.choose("hear", null)).rejects.toThrow("can't be left empty");
+    await expect(engine.choose("detect", null)).resolves.toBeUndefined();
+  });
+
+  it("doesn't call a role ready for a part it was switched away from", async () => {
+    let finishSlow: () => void = () => undefined;
+    const slow: HearingPart = {
+      ...part("slow"),
+      ready: ({ fetching }) => {
+        fetching();
+        return new Promise<void>((done) => (finishSlow = done));
+      },
+    };
+    let failFast: (e: Error) => void = () => undefined;
+    const fast: HearingPart = {
+      ...part("fast"),
+      ready: () => new Promise<void>((_, fail) => (failFast = fail)),
+    };
+    const engine = new VoiceEngine({ dir: dirOf(), hear: slow, speak, choices: { hear: [fast] } });
+    await engine.setOn(true);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(engine.status().hear).toBe("getting");
+    await engine.choose("hear", "fast");
+    finishSlow();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(engine.status().hear).toBe("none");
+    failFast(new Error("offline"));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(engine.status().hear).toBe("none");
+  });
+
+  it("gives the speaking part's voices", () => {
+    const voiced = { ...part("voiced"), voices: [{ name: "Harper", about: "American" }] };
+    const engine = new VoiceEngine({ dir: dirOf(), hear: part("quick"), speak: voiced });
+    expect(engine.voices()).toEqual([{ name: "Harper", about: "American" }]);
+  });
+});

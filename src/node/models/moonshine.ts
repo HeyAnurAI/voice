@@ -25,6 +25,13 @@ export function moonshine(onnx = "onnxruntime-node"): HearingPart {
   const at = (dir: string) => path.join(dir, MOONSHINE_DIR);
   return {
     name: "moonshine-base",
+    label: "Moonshine base",
+    about: "Quick, for captions",
+    licence: "MIT",
+    has: async ({ dir }) => {
+      for (const f of HEAR_FILES) if (!(await has(path.join(at(dir), f)))) return false;
+      return true;
+    },
     bytes: 63_000_000,
     ready: async ({ dir, fetching, signal }) => {
       const missing: string[] = [];

@@ -41,6 +41,8 @@ beforeAll(async () => {
       hear: { name: "deaf", ready: () => Promise.resolve(), hear: () => Promise.resolve("") },
       speak: {
         name: "quiet",
+        label: "Quiet",
+        voices: [{ name: "Harper", about: "American, confident" }, { name: "Maeve" }],
         ready: () => Promise.resolve(),
         speak: (text, { piece }) => {
           said.push(text);
@@ -49,10 +51,18 @@ beforeAll(async () => {
         },
       },
     }),
-    agent: async function* (line) {
-      yield `You said ${line}. `;
-      yield "That is all.";
-    },
+    agents: [
+      {
+        id: "first",
+        label: "First",
+        about: "the one to begin with",
+        agent: async function* (line) {
+          yield `You said ${line}. `;
+          yield "That is all.";
+        },
+      },
+      { id: "second", label: "Second", agent: () => "Second here." },
+    ],
   });
   browser = await chromium.launch({
     args: [
@@ -69,26 +79,54 @@ afterAll(async () => {
 });
 
 describe("the talk page", () => {
-  it("answers a typed line through the server's agent and engine", async () => {
-    const page = await browser.newPage();
+  it("answers through the agent picked, and shows the turns, models, voices and events", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(server.url);
     await page.waitForSelector("#talk:not([disabled])");
+    await page.waitForSelector("#agents input[value=first]:checked");
+    expect(await page.locator("#model-hear option").allTextContents()).toEqual(["deaf · here"]);
+    expect(await page.locator("#model-detect option").allTextContents()).toContain(
+      "Loudness only · nothing to download",
+    );
+    expect(await page.locator("#voice option").allTextContents()).toEqual([
+      "Harper · American, confident",
+      "Maeve",
+    ]);
+
     await page.fill("#type", "launch plan");
     await page.press("#type", "Enter");
     await page.waitForFunction(
-      () => document.querySelector("#caption")?.textContent?.includes("That is all."),
+      () =>
+        document.querySelector(".msg.agent .text")?.textContent ===
+        "You said launch plan. That is all.",
       undefined,
       { timeout: 10_000 },
     );
     await page.waitForFunction(() => document.querySelector("#phase")?.textContent === "Listening");
-    expect(await page.textContent("#heard")).toBe("launch plan");
-    expect(said).toContain("You said launch plan.");
-    expect(said).toContain("That is all.");
-    expect(await page.textContent("#talk")).toBe("Stop");
+    expect(await page.locator(".msg.user .text").first().textContent()).toBe("launch plan");
+    expect(said).toEqual(expect.arrayContaining(["You said launch plan.", "That is all."]));
+    expect(await page.locator("#events em").allTextContents()).toEqual(
+      expect.arrayContaining(["heard", "asked", "words", "speaking"]),
+    );
+
+    await page.click("#agents input[value=second]");
+    await page.waitForSelector("#agents input[value=second]:checked");
+    await page.fill("#type", "again");
+    await page.press("#type", "Enter");
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll(".msg.agent .text")].some(
+        (t) => t.textContent === "Second here.",
+      ),
+    );
+
+    await page.click("#tabMetrics");
+    expect(await page.locator("#metrics tbody tr").count()).toBe(2);
     await page.click("#talk");
     expect(await page.textContent("#talk")).toBe("Talk");
     expect(errors).toEqual([]);
+    await page.click("#tabTalk");
+    await page.screenshot({ path: path.join(tmpdir(), "voice-console.png") });
   });
 });

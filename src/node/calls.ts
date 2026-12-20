@@ -1,3 +1,4 @@
+import type { Models, Role, VoiceInfo } from "../catalog.ts";
 import type { VoiceEngine, VoiceNow } from "./engine.ts";
 
 /**
@@ -36,6 +37,13 @@ export function engineCalls(voice: () => VoiceEngine | null) {
       if (!v) return { sure: null };
       return { sure: await v.listen(pcmFrom(pcm), { fresh: fresh === true }) };
     },
+    models: async (): Promise<Models | null> => (await voice()?.models()) ?? null,
+    choose: async ({ role, name }: { role: Role; name: string | null }): Promise<Models | null> => {
+      await voice()?.choose(role, name);
+      return (await voice()?.models()) ?? null;
+    },
+    voices: (): Promise<{ voices: readonly VoiceInfo[] }> =>
+      Promise.resolve({ voices: voice()?.voices() ?? [] }),
     speak: async ({ text, voice: name }: { text: string; voice?: string | undefined }) => {
       // One piece today; a part that streams gives several, and this call grows an event then.
       const pieces: Uint8Array[] = [];

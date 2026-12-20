@@ -144,3 +144,47 @@ describe("the server", () => {
     expect((await fetch(`${url}lib/node/server.test.ts`)).status).toBe(404);
   });
 });
+
+describe("choosing on the talk page", () => {
+  it("lists the agents, the first chosen, and answers with the one picked", async () => {
+    open = await serve({
+      engine: engine(),
+      port: 0,
+      agents: [
+        { id: "a", label: "A", about: "first", agent: () => "From A." },
+        { id: "b", label: "B", agent: () => "From B." },
+      ],
+    });
+    const url = open.url;
+    expect(await (await post(`${url}agents`, {})).json()).toEqual({
+      agents: [
+        { id: "a", label: "A", about: "first" },
+        { id: "b", label: "B" },
+      ],
+      chosen: "a",
+    });
+    expect(await (await post(`${url}agent`, { line: "hi" })).text()).toContain("From A.");
+    expect(
+      ((await (await post(`${url}agents/choose`, { id: "b" })).json()) as { chosen: string })
+        .chosen,
+    ).toBe("b");
+    expect(await (await post(`${url}agent`, { line: "hi" })).text()).toContain("From B.");
+    expect((await post(`${url}agents/choose`, { id: "rm -rf" })).status).toBe(404);
+  });
+
+  it("gives the engine's models and voices, and switches a model", async () => {
+    const url = await start();
+    const models = (await (await post(`${url}engine/models`, {})).json()) as {
+      hear: { chosen: string };
+      detect: { chosen: string | null; optional: boolean };
+    };
+    expect(models.hear.chosen).toBe("fake-hear");
+    expect(models.detect).toMatchObject({ chosen: null, optional: true });
+    expect(
+      ((await (await post(`${url}engine/voices`, {})).json()) as { voices: unknown[] }).voices,
+    ).toEqual([]);
+    const bad = await post(`${url}engine/choose`, { role: "hear", name: "nothing" });
+    expect(bad.status).toBe(400);
+    expect(await bad.text()).toContain("No part named nothing");
+  });
+});

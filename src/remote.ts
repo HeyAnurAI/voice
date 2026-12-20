@@ -1,3 +1,4 @@
+import type { Models, Role, VoiceInfo, VoiceNow } from "./catalog.ts";
 import type { Agent, Engine, ReplyEvent } from "./conversation.ts";
 
 /** The engine's calls by name (`engineCalls` in @heyanurai/voice/node), each with its arguments and answer. */
@@ -11,14 +12,34 @@ export type EngineWire = {
   hear: { args: { pcm: string; turn?: boolean }; answer: { text: string } };
   listen: { args: { pcm: string; fresh?: boolean }; answer: { sure: number[] | null } };
   speak: { args: { text: string; voice?: string }; answer: { wav: string | null } };
+  status: { args: Record<string, never>; answer: VoiceNow };
+  models: { args: Record<string, never>; answer: Models | null };
+  choose: { args: { role: Role; name: string | null }; answer: Models | null };
+  voices: { args: Record<string, never>; answer: { voices: readonly VoiceInfo[] } };
+};
+
+/** An engine reached by calls, with what a settings page asks of it too. */
+export type RemoteEngine = Engine & {
+  /** Each part's state, and how far along a download is. */
+  status: () => Promise<VoiceNow>;
+  /** Each role's parts, which is chosen, and whether each one's files are here. */
+  models: () => Promise<Models | null>;
+  /** Switch a role to another part (null empties an optional one); gives the models after. */
+  choose: (role: Role, name: string | null) => Promise<Models | null>;
+  /** The speaking part's voices. */
+  voices: () => Promise<readonly VoiceInfo[]>;
 };
 
 /**
  * An engine that runs elsewhere (another process, a server), reached by `call`: a page
  * gives each call to whatever carries it, as Electron's IPC, a socket or a pipe.
  */
-export function remoteEngine(call: EngineCall): Engine {
+export function remoteEngine(call: EngineCall): RemoteEngine {
   return {
+    status: () => call("status", {}),
+    models: () => call("models", {}),
+    choose: (role, name) => call("choose", { role, name }),
+    voices: async () => (await call("voices", {})).voices,
     hear: async (pcm, { turn }) =>
       (await call("hear", { pcm: base64Of(pcm), ...(turn ? { turn: true } : {}) })).text,
     listen: async (pcm, { fresh }) =>

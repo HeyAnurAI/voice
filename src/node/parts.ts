@@ -19,8 +19,24 @@ export type ReadyContext = PartContext & {
 /** Get ready: fetch what it needs into `dir`, if it isn't there. */
 type Ready = (context: ReadyContext) => Promise<void>;
 
+import type { VoiceInfo } from "../catalog.ts";
+
+export type { VoiceInfo };
+
+/** What a picker shows of a part: none of it is needed to run one. */
+export type PartDetails = {
+  /** Its name for people: "Moonshine base". `name` when left out. */
+  label?: string;
+  /** What it is good for, in a few words: "Quick, for captions". */
+  about?: string;
+  /** Its model's licence, as its makers give it: "MIT". */
+  licence?: string;
+  /** Whether its files are here, without fetching them; unknown when left out. */
+  has?: (context: PartContext) => Promise<boolean>;
+};
+
 /** Hearing: sound in, words out. */
-export type HearingPart = {
+export type HearingPart = PartDetails & {
   name: string;
   /** About how much it fetches, for a download's progress; nothing for a part that fetches nothing. */
   bytes?: number;
@@ -32,8 +48,10 @@ export type HearingPart = {
 };
 
 /** Speaking: words in, sound out. */
-export type SpeakingPart = {
+export type SpeakingPart = PartDetails & {
   name: string;
+  /** The voices it can speak in, for a picker; its own first choice is the first. */
+  voices?: readonly VoiceInfo[];
   bytes?: number;
   ready: Ready;
   /** The text as speech, given to `context.piece` as it is made. */
@@ -50,7 +68,7 @@ export const hasSpeech = (sure: readonly number[]) => sure.filter((p) => p >= VO
 export type Listener = (pcm: Float32Array) => Promise<number[]>;
 
 /** Voice detection: whether sound is a person's voice, which loudness can't say. */
-export type DetectingPart = {
+export type DetectingPart = PartDetails & {
   name: string;
   bytes?: number;
   ready: Ready;

@@ -10,8 +10,11 @@ export {
   type VoiceStatus,
   type VoiceNow,
 } from "./engine.ts";
+export type { Models, Role, RoleModels } from "../catalog.ts";
 export type {
   DetectingPart,
+  PartDetails,
+  VoiceInfo,
   HearContext,
   HearingPart,
   Listener,
@@ -31,3 +34,4 @@ export { phonon } from "./models/phonon.ts";
 export { appleSpeech, preferApple } from "./models/apple.ts";
 export { serve, defaultEngine, type ServeOptions, type VoiceServer } from "./server.ts";
 export { commandAgent } from "./command.ts";
+export { claudeCodeAgent, echoAgent, installedAgents, type AgentChoice } from "./agents.ts";

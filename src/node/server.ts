@@ -5,16 +5,23 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { replyOf } from "../answer.ts";
 import type { Agent } from "../conversation.ts";
+import { echoAgent, type AgentChoice } from "./agents.ts";
 import { engineCalls } from "./calls.ts";
 import { VoiceEngine } from "./engine.ts";
+import { appleSpeech } from "./models/apple.ts";
 import { moonshine } from "./models/moonshine.ts";
 import { parakeet } from "./models/parakeet.ts";
 import { phonon } from "./models/phonon.ts";
 import { silero } from "./models/silero.ts";
 
 export type ServeOptions = {
-  /** What answers each line. Says back what it heard when left out, to try the voice alone. */
+  /** What answers each line. Says back what it heard when neither this nor `agents` is given. */
   agent?: Agent;
+  /**
+   * Agents the talk page may pick from, the first chosen to begin with (`installedAgents()`
+   * finds the ones on this computer). With `agent` too, that one comes first.
+   */
+  agents?: readonly AgentChoice[];
   /** Hears and speaks. The models that come with this package when left out, fetched as it starts. */
   engine?: VoiceEngine;
   /** 4400 when left out; 0 for any free port. */
@@ -33,13 +40,14 @@ export type VoiceServer = {
   close: () => Promise<void>;
 };
 
-/** Says back what was heard: the voice tried alone, before an agent is given. */
-const echo: Agent = (line) => `You said: ${line}`;
-
-/** The engine with the models that come with this package; `dir` as `VoiceEngine` takes it. */
+/**
+ * The engine with the models that come with this package, each role's others offered
+ * too (Apple speech on a Mac); `dir` as `VoiceEngine` takes it.
+ */
 export function defaultEngine(options: { dir?: string } = {}): VoiceEngine {
   return new VoiceEngine({
     ...(options.dir ? { dir: options.dir } : {}),
+    ...(process.platform === "darwin" ? { choices: { hear: [appleSpeech()] } } : {}),
     hear: moonshine(),
     hearTurn: parakeet(),
     speak: phonon(),
@@ -49,7 +57,16 @@ export function defaultEngine(options: { dir?: string } = {}): VoiceEngine {
 }
 
 /** What a page may ask of the engine: never to switch it off, which removes its files. */
-const PAGE_CALLS = new Set(["status", "warm", "hear", "listen", "speak"]);
+const PAGE_CALLS = new Set([
+  "status",
+  "warm",
+  "hear",
+  "listen",
+  "speak",
+  "models",
+  "choose",
+  "voices",
+]);
 /** The most a request may send: half a minute of sound, as base64, with room to spare. */
 const MOST_BYTES = 16 * 1024 * 1024;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
@@ -65,7 +82,16 @@ const TYPES: Record<string, string> = {
  * line as it is written. The engine starts fetching its models as the server starts.
  */
 export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
-  const agent = options.agent ?? echo;
+  const agents: AgentChoice[] = [
+    ...(options.agent ? [{ id: "agent", label: "Your agent", agent: options.agent }] : []),
+    ...(options.agents ?? []),
+  ];
+  if (!agents.length) agents.push(echoAgent);
+  let chosen = agents[0] as AgentChoice;
+  const listed = () => ({
+    agents: agents.map(({ id, label, about }) => ({ id, label, ...(about ? { about } : {}) })),
+    chosen: chosen.id,
+  });
   const engine = options.engine ?? defaultEngine();
   const calls = engineCalls(() => engine);
   const host = options.host ?? "127.0.0.1";
@@ -92,13 +118,25 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
     const body = await bodyOf(req);
     if (body === TOO_MUCH) return send(res, 413, "Too much.");
     if (url.pathname === "/agent") return answer(res, body);
+    if (url.pathname === "/agents") return json(res, listed());
+    if (url.pathname === "/agents/choose") {
+      const id = (body as { id?: unknown } | null)?.id;
+      const next = agents.find((a) => a.id === id);
+      if (!next) return send(res, 404, "No such agent.");
+      chosen = next;
+      return json(res, listed());
+    }
     const call = /^\/engine\/(\w+)$/.exec(url.pathname)?.[1];
     if (!call || !PAGE_CALLS.has(call)) return send(res, 404, "No such call.");
-    const result = await (calls[call as keyof typeof calls] as (a: unknown) => Promise<unknown>)(
-      body,
-    );
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify(result));
+    try {
+      json(
+        res,
+        await (calls[call as keyof typeof calls] as (a: unknown) => Promise<unknown>)(body),
+      );
+    } catch (e) {
+      // What it can't do, said: a part it doesn't have, an empty role that can't be.
+      send(res, 400, e instanceof Error ? e.message : String(e));
+    }
   }
 
   async function answer(res: ServerResponse, body: unknown): Promise<void> {
@@ -111,6 +149,7 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
     });
     res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
     try {
+      const agent = chosen.agent;
       for await (const e of await replyOf(() => agent(line.trim(), { signal: stop.signal }))) {
         if (stop.signal.aborted) break;
         res.write(`${JSON.stringify(e)}\n`);
@@ -167,6 +206,11 @@ function hostname(value: string | undefined): string {
   if (!value) return "";
   if (value.startsWith("[")) return value.slice(0, value.indexOf("]") + 1);
   return value.split(":")[0] ?? "";
+}
+
+function json(res: ServerResponse, value: unknown): void {
+  res.writeHead(200, { "content-type": "application/json" });
+  res.end(JSON.stringify(value));
 }
 
 function send(res: ServerResponse, status: number, text: string): void {

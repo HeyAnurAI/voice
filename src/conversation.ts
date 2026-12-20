@@ -30,6 +30,53 @@ import { replyOf } from "./answer.ts";
 
 export type Phase = "listening" | "working" | "speaking";
 
+/** One turn of the conversation, as a transcript shows it. */
+export type Message = {
+  id: number;
+  role: "user" | "agent";
+  /** What was said: the agent's grows as its reply is written. */
+  text: string;
+  /** How much of `text` has been said aloud; all of it for the person's. */
+  settled: number;
+  /** Over: nothing more will be added. */
+  done: boolean;
+  /** When it began, in milliseconds since 1970. */
+  at: number;
+  /** The person talked over it, or stopped it, before it was all said. */
+  interrupted?: boolean;
+  /** For the agent's: from the person going quiet to the reply's first sound. */
+  ms?: number;
+};
+
+/** Something that happened, for an events log: what, and when (milliseconds since 1970). */
+export type ConversationEvent =
+  | { kind: "heard"; text: string; at: number }
+  | { kind: "asked"; at: number }
+  | { kind: "step"; text: string; at: number }
+  /** The agent's first words, `ms` after it was asked. */
+  | { kind: "words"; ms: number; at: number }
+  /** A sentence starting to be said. */
+  | { kind: "speaking"; text: string; at: number }
+  | { kind: "interrupted"; at: number }
+  | { kind: "stopped"; at: number };
+
+/** A microphone or speaker the page may use. */
+export type AudioDevice = { id: string; label: string };
+
+/**
+ * The page's microphones and speakers. Their names are blank until the page may use the
+ * microphone (after `start`), as browsers keep them back until then.
+ */
+export async function audioDevices(): Promise<{
+  microphones: AudioDevice[];
+  speakers: AudioDevice[];
+}> {
+  const all = await navigator.mediaDevices.enumerateDevices();
+  const of = (kind: MediaDeviceKind) =>
+    all.filter((d) => d.kind === kind).map((d) => ({ id: d.deviceId, label: d.label }));
+  return { microphones: of("audioinput"), speakers: of("audiooutput") };
+}
+
 export type ConversationState = {
   on: boolean;
   phase: Phase;
@@ -44,6 +91,8 @@ export type ConversationState = {
   muted: boolean;
   /** The microphone is open. Off while the conversation is on, nothing is heard until it is opened again (`setMic`). */
   micOn: boolean;
+  /** Every turn so far, the person's and the agent's, the newest last. */
+  messages: readonly Message[];
 };
 
 /**
@@ -132,6 +181,12 @@ export type ConversationOptions = {
   /** Nothing is being worked on any more: the answer ended, or was stopped. */
   onIdle?: () => void;
   onMeasure?: <K extends keyof Measures>(name: K, data: Measures[K]) => void;
+  /** Each thing that happens, for an events log. */
+  onEvent?: (event: ConversationEvent) => void;
+  /** Which microphone, by `AudioDevice.id`; the page's own when left out (`setMicrophone`). */
+  microphone?: string;
+  /** Which speaker, by `AudioDevice.id`, where the browser can choose; its own when left out (`setSpeaker`). */
+  speaker?: string;
   /**
    * What is said when an answer takes a moment, so the wait isn't silence: one of these,
    * never the same twice running. False for none. Its own by default (`FILLERS`).
@@ -186,6 +241,7 @@ export class Conversation {
     about: null,
     muted: false,
     micOn: false,
+    messages: [],
   };
   private readonly tells = new Set<() => void>();
   private stream: MediaStream | null = null;
@@ -276,10 +332,24 @@ export class Conversation {
   private voiceSince: number | null = null;
   private replies = 0;
 
-  private readonly fillers: readonly string[];
+  private fillers: readonly string[];
+  /** When the agent was asked, and whether its first words are still to come. */
+  private askedAt = 0;
+  private firstWords = false;
+  private mic: string | undefined;
+  private sink: string | undefined;
+  /** The agent's message being said, by id; null between replies. */
+  private agentMsg: number | null = null;
+  private nextMsg = 1;
+  /** The agent's voice, for its meter. */
+  private agentMeter: AnalyserNode | null = null;
+  private agentLevel = 0;
+  private readonly agentMeters = new Set<(level: number) => void>();
 
   constructor(private readonly o: ConversationOptions) {
     this.fillers = o.fillers === false ? [] : (o.fillers ?? FILLERS);
+    this.mic = o.microphone;
+    this.sink = o.speaker;
     this.voice = o.voice;
     this.state = { ...this.state, muted: o.muted === true };
   }
@@ -318,12 +388,92 @@ export class Conversation {
     )
       return;
     this.state = { ...this.state, ...next };
+    // The reply being said is the agent's message: its words and how far along they are.
+    const id = this.agentMsg;
+    if (id !== null && this.state.phase === "speaking" && ("caption" in next || "settled" in next))
+      this.state = {
+        ...this.state,
+        messages: this.state.messages.map((m) =>
+          m.id === id ? { ...m, text: this.state.caption, settled: this.state.settled } : m,
+        ),
+      };
     for (const tell of this.tells) tell();
   }
 
   /** What the turn is about, as the app names it; cleared as each turn ends. */
   setAbout(about: string | null): void {
     if (this.state.on) this.set({ about });
+  }
+
+  /** The agent's voice level (0 to 1), for a meter, as it changes; gives back a way to stop. */
+  onAgentLevel = (tell: (level: number) => void): (() => void) => {
+    this.agentMeters.add(tell);
+    tell(this.agentLevel);
+    return () => {
+      this.agentMeters.delete(tell);
+    };
+  };
+
+  private event(e: ConversationEvent): void {
+    this.o.onEvent?.(e);
+  }
+
+  private addMessage(role: Message["role"], text: string): number {
+    const id = this.nextMsg++;
+    const done = role === "user";
+    const m: Message = { id, role, text, settled: done ? text.length : 0, done, at: Date.now() };
+    this.set({ messages: [...this.state.messages, m] });
+    return id;
+  }
+
+  private patchMessage(id: number | null, patch: Partial<Message>): void {
+    if (id === null) return;
+    this.set({
+      messages: this.state.messages.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+    });
+  }
+
+  /** The agent's message, over: all said, or cut short. */
+  private closeAgent(interrupted: boolean): void {
+    const id = this.agentMsg;
+    this.agentMsg = null;
+    if (id === null) return;
+    const m = this.state.messages.find((x) => x.id === id);
+    if (!m) return;
+    if (interrupted) this.patchMessage(id, { done: true, interrupted: true });
+    else
+      this.patchMessage(id, {
+        done: true,
+        text: this.replyText || m.text,
+        settled: (this.replyText || m.text).length,
+      });
+  }
+
+  /** Use this microphone, by `AudioDevice.id` (none for the page's own): switched now if it is open. */
+  async setMicrophone(id: string | undefined): Promise<void> {
+    if (id === this.mic) return;
+    this.mic = id;
+    if (!this.state.on || !this.state.micOn) return;
+    this.closeMic();
+    await this.openMic();
+  }
+
+  /** Speak through this speaker, by `AudioDevice.id` (none for the page's own), where the browser can. */
+  async setSpeaker(id: string | undefined): Promise<void> {
+    this.sink = id;
+    await this.applySink();
+  }
+
+  private async applySink(): Promise<void> {
+    const ctx = this.ctx as (AudioContext & { setSinkId?: (id: string) => Promise<void> }) | null;
+    await ctx?.setSinkId?.(this.sink ?? "").catch(() => undefined);
+  }
+
+  /** What is said while an answer takes a moment; false for none. */
+  setFillers(fillers: readonly string[] | false): void {
+    this.fillers = fillers === false ? [] : fillers;
+    this.lastFiller = null;
+    if (this.state.on) void this.makeFillers();
   }
 
   /** Something to say in the next quiet moment, never over the person or a reply: a run that ended. */
@@ -339,6 +489,10 @@ export class Conversation {
     this.analyser.fftSize = 1024;
     this.out = this.ctx.createGain();
     this.out.connect(this.ctx.destination);
+    this.agentMeter = this.ctx.createAnalyser();
+    this.agentMeter.fftSize = 1024;
+    this.out.connect(this.agentMeter);
+    await this.applySink();
     await this.openMic();
     this.tick = setInterval(() => {
       this.onTick();
@@ -367,6 +521,7 @@ export class Conversation {
         echoCancellation: true,
         noiseSuppression: true,
         autoGainControl: false,
+        ...(this.mic ? { deviceId: { exact: this.mic } } : {}),
       },
     });
     if (!this.ctx || !this.analyser) return;
@@ -461,6 +616,7 @@ export class Conversation {
     // a conversation started again would wait behind it.
     if (this.state.on && !this.replyDone) this.answer?.abort();
     this.answer = null;
+    this.closeAgent(true);
     // Nothing of this conversation's answer is left for the next one to say.
     this.replyDone = true;
     this.replyText = this.replyRest = "";
@@ -474,7 +630,7 @@ export class Conversation {
     this.closeMic();
     void this.ctx?.close();
     void this.decodeCtx?.close();
-    this.ctx = this.decodeCtx = this.analyser = this.out = null;
+    this.ctx = this.decodeCtx = this.analyser = this.out = this.agentMeter = null;
     this.tapReady = null;
     this.cut = null;
     this.tick = null;
@@ -552,8 +708,7 @@ export class Conversation {
     }
   }
 
-  private level(): number {
-    const a = this.analyser;
+  private level(a: AnalyserNode | null = this.analyser): number {
     if (!a) return 0;
     const buf = new Float32Array(a.fftSize);
     a.getFloatTimeDomainData(buf);
@@ -567,6 +722,11 @@ export class Conversation {
     const now = performance.now();
     const shown = levelShown(level, this.meter);
     if (shown !== null) this.meterTo(shown);
+    const agent = levelShown(this.level(this.agentMeter), this.agentLevel);
+    if (agent !== null) {
+      this.agentLevel = agent;
+      for (const tell of this.agentMeters) tell(agent);
+    }
     if (this.state.phase === "listening") this.listenTick(level, now);
     else if (this.state.phase === "speaking") this.speakTick(level, now);
     else this.workTick(level, now);
@@ -788,6 +948,8 @@ export class Conversation {
     this.hush();
     this.queue = [];
     this.cut = null;
+    this.closeAgent(true);
+    this.event({ kind: "stopped", at: Date.now() });
     // Not yet answered: its work is stopped.
     if (!this.replyDone) this.answer?.abort();
     this.answer = null;
@@ -801,6 +963,8 @@ export class Conversation {
   private async act(line: string, turn: number): Promise<void> {
     this.timing.mark("heard", performance.now());
     this.idleAt = performance.now();
+    this.addMessage("user", line);
+    this.event({ kind: "heard", text: line, at: Date.now() });
     // Said to the session itself: done here, at once, and never a question for an agent.
     const local = localCommand(line, this.o.name);
     if (local === "repeat") {
@@ -857,6 +1021,9 @@ export class Conversation {
     this.replyDone = false;
     const stream = replyOf(() => this.o.agent(line, { signal: answer.signal }));
     this.timing.mark("asked", performance.now());
+    this.askedAt = performance.now();
+    this.firstWords = true;
+    this.event({ kind: "asked", at: Date.now() });
     if (filling) this.set({ caption: fillerShown(this.fillerText()) });
     void this.follow(stream, answer);
   }
@@ -897,6 +1064,15 @@ export class Conversation {
   }
 
   private replyEvent(e: Exclude<ReplyEvent, { kind: "done" }>): void {
+    if (e.kind === "step") this.event({ kind: "step", text: e.label ?? "", at: Date.now() });
+    else if (this.firstWords && e.text.trim()) {
+      this.firstWords = false;
+      this.event({
+        kind: "words",
+        ms: Math.round(performance.now() - this.askedAt),
+        at: Date.now(),
+      });
+    }
     if (e.kind === "step") {
       this.timing.mark("tool", performance.now());
       // Words written before a step are whole: said now, not when the step is over.
@@ -1021,6 +1197,7 @@ export class Conversation {
     }
     this.aside = null;
     const turn = ++this.speakingTurn;
+    if (this.agentMsg === null) this.agentMsg = this.addMessage("agent", "");
     this.set({ phase: "speaking", caption: this.replyText, settled: 0 });
     // What the microphone hears from here is either the reply leaking back, or the person talking over it.
     this.record();
@@ -1105,11 +1282,13 @@ export class Conversation {
       if (!ofReply) this.aside = node;
       if (ofReply) this.playing = node;
       node.start();
+      if (ofReply) this.event({ kind: "speaking", text, at: Date.now() });
       if (ofReply && !this.timing.has("sound")) {
         this.timing.mark("sound", performance.now());
         console.info(this.timing.line());
         const numbers = this.timing.numbers();
         if (numbers) this.o.onMeasure?.("turn", numbers);
+        if (numbers) this.patchMessage(this.agentMsg, { ms: numbers.ms });
         this.replies += 1;
       }
     });
@@ -1147,6 +1326,8 @@ export class Conversation {
       this.keepFrom = this.wordsFrom(now);
       this.speakingTurn += 1;
       this.hush();
+      this.closeAgent(true);
+      this.event({ kind: "interrupted", at: Date.now() });
       this.cut = this.queue.length ? { rest: [...this.queue], at: performance.now() } : null;
       this.queue = [];
       this.replyDone = true;
@@ -1211,6 +1392,7 @@ export class Conversation {
 
   /** The reply is over, or was cut short: the floor is the person's again. */
   private endSpeaking(): void {
+    this.closeAgent(false);
     this.speakingTurn += 1;
     this.hush();
     this.queue = [];

@@ -18,13 +18,22 @@ Electron's IPC, a socket, or the engine as a process of its own (`serveStdio`).
 
 ```sh
 npm install @heyanurai/voice onnxruntime-node
-npx voice --agent "claude -p"
+npx voice
 ```
 
-Open http://localhost:4400 and press Talk. The first run fetches the models (about 800 MB)
-behind it; the page shows how far along they are. `--agent` is any command: each line you
-say goes to its stdin, and what it prints is said back as it comes (`claude -p`,
-`ollama run llama3`, your own script). Without it, the page says back what it heard.
+Open http://localhost:4400 and press Talk. The page is a console: the conversation as it
+goes, with each reply's latency; who answers; which models hear and speak, and the voice;
+your microphone and speakers; and every event as it happens. The first run fetches the models
+(about 800 MB) behind it, and the page shows how far along they are.
+
+Claude Code, Codex and Gemini are offered when they are installed (Claude Code keeps one
+session for the whole conversation), and Echo, which says back what it heard. `--agent` adds
+any other command: each line you say goes to its stdin, and what it prints is said back as it
+comes (`ollama run llama3`, your own script). The page can only pick from these; it can't run
+a command of its own.
+
+Agents run as their own command-line tools, in the folder you start `voice` in, with whatever
+they are set up with there: Claude Code's hooks, MCP servers and skills included.
 
 ## A server
 
@@ -43,12 +52,13 @@ const server = await serve({
 console.log(`Talk at ${server.url}`);
 ```
 
-| Option   | What                                                                                        |
-| -------- | ------------------------------------------------------------------------------------------- |
-| `agent`  | Answers each line, as a `Conversation`'s agent does. Says back what it heard when left out. |
-| `engine` | A `VoiceEngine`. The models that come with this package when left out (`defaultEngine()`).  |
-| `port`   | 4400 by default; 0 for any free port.                                                       |
-| `host`   | `127.0.0.1` by default: this computer only.                                                 |
+| Option   | What                                                                                             |
+| -------- | ------------------------------------------------------------------------------------------------ |
+| `agent`  | Answers each line, as a `Conversation`'s agent does.                                             |
+| `agents` | Agents the page picks among, the first chosen (`installedAgents()`). Echo when neither is given. |
+| `engine` | A `VoiceEngine`. The models that come with this package when left out (`defaultEngine()`).       |
+| `port`   | 4400 by default; 0 for any free port.                                                            |
+| `host`   | `127.0.0.1` by default: this computer only.                                                      |
 
 `commandAgent("claude -p")` makes any command-line tool the agent. A run has no memory of the
 one before unless the tool keeps its own.
@@ -81,11 +91,13 @@ await conversation.start(); // asks for the microphone
 
 `get()` gives the state to draw: `phase` (`listening`, `working` or `speaking`), `caption`
 (the words as they are heard, what is being done, or the reply as it is said), `heard` (what
-the person said this turn) and `micOn`, `muted`, `about`.
+the person said this turn), `messages` (every turn so far, the agent's growing as it is said,
+with its latency and whether it was cut short) and `micOn`, `muted`, `about`.
 
 Calls: `start()`, `stop()`, `cancel()` (stop the answer), `send(text)` (a typed line),
-`setTyping(typing)`, `setMic(on)`, `setMuted(muted)`, `setVoice(name)`, `announce(text)`
-(said in the next quiet moment), `setAbout(label)`.
+`setTyping(typing)`, `setMic(on)`, `setMuted(muted)`, `setVoice(name)`, `setFillers(list)`,
+`setMicrophone(id)`, `setSpeaker(id)` (from `audioDevices()`), `announce(text)` (said in the
+next quiet moment), `setAbout(label)`; `onLevel` and `onAgentLevel` for meters.
 
 ### Options
 
@@ -98,6 +110,8 @@ Calls: `start()`, `stop()`, `cancel()` (stop the answer), `send(text)` (a typed 
 | `fillers`                        | What is said while an answer takes a moment. `false` for none; `FILLERS` by default.            |
 | `voice`                          | Which of the engine's voices to speak in.                                                       |
 | `name`                           | What people call the assistant, so "okay Anur, never mind" still works.                         |
+| `microphone`, `speaker`          | Which devices, by `audioDevices()` id; the page's own when left out.                            |
+| `onEvent`                        | Each thing that happens (heard, asked, step, first words, speaking, interrupted), for a log.    |
 | `muted`                          | Start with replies shown, not said.                                                             |
 | `tapUrl`                         | Where `@heyanurai/voice/tap.worklet.js` is served, for a page that allows only its own scripts. |
 | `onHeard`, `onIdle`, `onMeasure` | A line about to be answered; nothing being worked on; timings for your analytics.               |
@@ -138,12 +152,31 @@ serveStdio(engine); // or answer your page's calls with engineCalls(() => engine
 The engine fetches the models itself, from their makers, each checked against its published hash; you never download anything by hand. They are kept in `defaultVoiceDir()`, this computer's own place for app data, shared by every app using this package (pass `dir` to keep them elsewhere). The parts load `onnxruntime-node`, installed beside this package (pass another runtime's name or path to the part). `setOn(false)` stops a fetch and removes the files. `look()` says what is ready and how far
 a download has come.
 
+Nothing is downloaded when a part is given: only the chosen ones, once voice is on. Offer
+others with `choices`, and switch with `choose`, which fetches the new one at once and is
+remembered for the next run:
+
+```ts
+const engine = new VoiceEngine({
+  hear: moonshine(),
+  speak: phonon(),
+  choices: { hear: [appleSpeech()] },
+});
+await engine.models(); // each role: its parts, which is chosen, which are here
+await engine.choose("hear", "apple-speech");
+engine.voices(); // the speaking part's voices, for a picker
+```
+
+A page reaches all of this through `remoteEngine(call)`: `status()`, `models()`,
+`choose(role, name)` and `voices()`.
+
 ### Parts
 
 Each model is a part with one shape, so any of them can be swapped for another: a
 `HearingPart` (sound in, words out), a `SpeakingPart` (words in, sound out) or a
 `DetectingPart` (whether sound is a voice). Each says how it gets ready
-(`ready({ dir, fetching, signal })`) and does its one job.
+(`ready({ dir, fetching, signal })`) and does its one job. For a picker it may also give a
+`label`, `about`, `licence`, `has()` (whether its files are here) and, to speak, `voices`.
 
 | Part              | Model                        | Size   | Licence    |
 | ----------------- | ---------------------------- | ------ | ---------- |
@@ -154,8 +187,9 @@ Each model is a part with one shape, so any of them can be swapped for another: 
 | `silero(onnx)`    | Silero VAD                   | 2 MB   | MIT        |
 
 The models are fetched from their makers at first use, never bundled; Parakeet's licence
-asks that NVIDIA be credited where it is used. `appleSpeech` needs `apple-hear`, built from
-`@heyanurai/voice/apple-hear.swift` (`src/node/models/`).
+asks that NVIDIA be credited where it is used. `appleSpeech()` builds its small helper from
+`@heyanurai/voice/apple-hear.swift` the first time it gets ready, with Xcode's command line
+tools; give it a built program's path to skip that.
 
 ## Tests
 

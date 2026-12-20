@@ -6,6 +6,7 @@
  */
 import { createRequire } from "node:module";
 import { parseArgs } from "node:util";
+import { installedAgents } from "./agents.ts";
 import { commandAgent } from "./command.ts";
 import { defaultVoiceDir } from "./engine.ts";
 import { defaultEngine, serve } from "./server.ts";
@@ -14,9 +15,9 @@ const HELP = `Talk to an agent from your browser, every model on this computer.
 
   voice [serve] [options]
 
-  --agent "<command>"  What answers: a command run for each line, the line on its stdin,
-                       its stdout said as it comes ("claude -p"). Says back what it heard
-                       when left out.
+  --agent "<command>"  Another agent: a command run for each line, the line on its stdin,
+                       its stdout said as it comes. Claude Code, Codex and Gemini are
+                       offered by themselves when they are installed.
   --port <port>        4400 by default.
   --host <host>        127.0.0.1 by default: this computer only.
   --dir <folder>       Where the models are kept (${defaultVoiceDir()}).
@@ -47,9 +48,16 @@ try {
 }
 
 const engine = defaultEngine(values.dir ? { dir: values.dir } : {});
+// What was given with --agent first, then what is on this computer: the page picks among them.
+const agents = [
+  ...(values.agent
+    ? [{ id: "command", label: values.agent, agent: commandAgent(values.agent) }]
+    : []),
+  ...(await installedAgents()),
+];
 const server = await serve({
   engine,
-  ...(values.agent ? { agent: commandAgent(values.agent) } : {}),
+  agents,
   ...(values.port ? { port: Number(values.port) } : {}),
   ...(values.host ? { host: values.host } : {}),
 }).catch((e: unknown) => {
@@ -57,8 +65,7 @@ const server = await serve({
   process.exit(1);
 });
 process.stdout.write(`Talk at ${server.url}\n`);
-if (!values.agent)
-  process.stdout.write('It says back what it hears; give it --agent "<command>" to answer.\n');
+process.stdout.write(`Agents: ${agents.map((a) => a.label).join(", ")}. Pick one on the page.\n`);
 
 // The models' download, in tens, until they are all here.
 let said = -1;

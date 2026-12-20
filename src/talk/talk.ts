@@ -1,8 +1,22 @@
 /**
  * The talk page `serve` gives at `/`: a conversation with the server's engine and agent,
- * the models' download shown until they are here.
+ * and what can be chosen of them, as a console. Everything it does goes through the
+ * library: a page of your own can do the same.
  */
-import { Conversation, remoteAgent, remoteEngine, type EngineCall } from "../index.ts";
+import {
+  audioDevices,
+  Conversation,
+  FILLERS,
+  remoteAgent,
+  remoteEngine,
+  type ConversationEvent,
+  type EngineCall,
+  type Measures,
+  type Models,
+  type Role,
+  type RoleModels,
+  type VoiceNow,
+} from "../index.ts";
 
 const post = async (to: string, body: unknown): Promise<unknown> => {
   const res = await fetch(to, {
@@ -10,68 +24,162 @@ const post = async (to: string, body: unknown): Promise<unknown> => {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`${to}: ${String(res.status)}`);
+  if (!res.ok) throw new Error(await res.text());
   return res.json();
 };
-const call = ((name: string, args: unknown) => post(`/engine/${name}`, args)) as EngineCall;
+const engine = remoteEngine(((name: string, args: unknown) =>
+  post(`/engine/${name}`, args)) as EngineCall);
 
+/** What is kept between visits, on this browser. */
+const kept = {
+  get: (key: string) => localStorage.getItem(`voice.${key}`),
+  set: (key: string, value: string) => {
+    localStorage.setItem(`voice.${key}`, value);
+  },
+};
+const fillerList = () =>
+  (kept.get("fillers") ?? FILLERS.join(", "))
+    .split(",")
+    .map((f) => f.trim())
+    .filter(Boolean)
+    .map((f) => (/[.!?]$/.test(f) ? f : `${f}.`));
+
+const turns: Measures["turn"][] = [];
 const conversation = new Conversation({
-  engine: remoteEngine(call),
+  engine,
   agent: remoteAgent("/agent"),
   tapUrl: "/lib/tap.worklet.js",
+  fillers: kept.get("fillersOn") === "0" ? false : fillerList(),
+  muted: kept.get("muted") === "1",
+  ...(kept.get("voice") ? { voice: kept.get("voice") ?? "" } : {}),
+  ...(kept.get("microphone") ? { microphone: kept.get("microphone") ?? "" } : {}),
+  ...(kept.get("speaker") ? { speaker: kept.get("speaker") ?? "" } : {}),
+  onEvent: (e) => {
+    logEvent(e);
+  },
+  onMeasure: (name, data) => {
+    if (name !== "turn") return;
+    turns.push(data as Measures["turn"]);
+    renderMetrics();
+  },
 });
 
-const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const status = el<HTMLDivElement>("status");
-const talk = el<HTMLButtonElement>("talk");
-const phase = el<HTMLDivElement>("phase");
-const heard = el<HTMLDivElement>("heard");
-const caption = el<HTMLDivElement>("caption");
-const form = el<HTMLFormElement>("form");
-const type = el<HTMLInputElement>("type");
-const mute = el<HTMLButtonElement>("mute");
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+/** An element with these properties and children. */
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Record<string, unknown> = {},
+  ...kids: (Node | string)[]
+): HTMLElementTagNameMap[K] {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids);
+  return node;
+}
+$("where").textContent = location.host;
+
+// --- The conversation ---------------------------------------------------------
 
 const PHASES = { listening: "Listening", working: "Working", speaking: "Speaking" } as const;
+const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour12: false });
+const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 function render(): void {
   const s = conversation.get();
+  const talk = $<HTMLButtonElement>("talk");
   talk.textContent = s.on ? "Stop" : "Talk";
-  talk.dataset.on = String(s.on);
-  phase.textContent = !s.on ? "" : !s.micOn ? "Microphone off" : PHASES[s.phase];
-  heard.textContent = s.heard;
-  const settled = document.createElement("span");
-  settled.textContent = s.caption.slice(0, s.settled);
-  const rest = document.createElement("span");
-  rest.className = "rest";
-  rest.textContent = s.caption.slice(s.settled);
-  caption.replaceChildren(settled, rest);
-  mute.textContent = s.muted ? "Unmute" : "Mute";
+  $("phase").textContent = !s.on ? "" : !s.micOn ? "Microphone off" : PHASES[s.phase];
+  $("statMic").textContent = s.on && s.micOn ? "On" : "Off";
+  $("mute").textContent = s.muted ? "Unmute" : "Mute";
+
+  const log = $("log");
+  const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 24;
+  const rows: Node[] = s.messages.map((m) => {
+    const who = el(
+      "div",
+      { className: "who" },
+      el("b", {}, m.role === "user" ? "You" : "Agent"),
+      clock(m.at),
+    );
+    if (m.ms !== undefined) who.append(el("span", { className: "chip" }, secs(m.ms)));
+    if (m.interrupted) who.append(el("span", { className: "chip" }, "cut short"));
+    const text = el("div", { className: "text" }, el("span", {}, m.text.slice(0, m.settled)));
+    if (m.settled < m.text.length)
+      text.append(el("span", { className: "rest" }, m.text.slice(m.settled)));
+    return el("div", { className: `msg ${m.role}` }, who, text);
+  });
+  // Their words as they come, before the turn is theirs.
+  const last = s.messages.at(-1);
+  if (s.on && s.phase === "listening" && s.caption && last?.text !== s.caption)
+    rows.push(
+      el(
+        "div",
+        { className: "msg user hearing" },
+        el("div", { className: "who" }, el("b", {}, "You"), "hearing…"),
+        el("div", { className: "text" }, s.caption),
+      ),
+    );
+  if (!rows.length)
+    rows.push(el("div", { className: "empty" }, "Press Talk and say something, or type below."));
+  log.replaceChildren(...rows);
+  if (atEnd) log.scrollTop = log.scrollHeight;
+  $("note").textContent =
+    s.on && s.phase === "working"
+      ? `Working${s.caption ? ` · ${s.caption}` : ""}`
+      : s.on && s.phase === "speaking"
+        ? "Talk over it to stop it"
+        : "";
 }
 conversation.subscribe(render);
 render();
+
+// The waves and the two meters move straight on the page, never through a render.
+const bars = [...$("bars").children] as HTMLElement[];
+let you = 0;
+let agent = 0;
+const waves = () => {
+  const level = Math.max(you, agent);
+  [0.4, 0.75, 1, 0.75, 0.4].forEach((k, i) => {
+    const bar = bars[i];
+    if (bar) bar.style.height = `${String(Math.round(6 + level * 38 * k))}px`;
+  });
+};
+conversation.onLevel((level) => {
+  you = level;
+  $("youMeter").style.width = `${String(Math.round(level * 100))}%`;
+  waves();
+});
+conversation.onAgentLevel((level) => {
+  agent = level;
+  $("agentMeter").style.width = `${String(Math.round(level * 100))}%`;
+  waves();
+});
 
 async function start(): Promise<boolean> {
   if (conversation.get().on) return true;
   try {
     await conversation.start();
+    void listDevices();
     return true;
   } catch {
-    status.textContent = "Allow the microphone to talk.";
+    $("status").textContent = "Allow the microphone to talk";
     return false;
   }
 }
 
-talk.addEventListener("click", () => {
+$("talk").addEventListener("click", () => {
   if (conversation.get().on) conversation.stop();
   else void start();
 });
-mute.addEventListener("click", () => {
-  conversation.setMuted(!conversation.get().muted);
+$("mute").addEventListener("click", () => {
+  const muted = !conversation.get().muted;
+  conversation.setMuted(muted);
+  kept.set("muted", muted ? "1" : "0");
 });
+const type = $<HTMLInputElement>("type");
 type.addEventListener("input", () => {
   conversation.setTyping(type.value.trim() !== "");
 });
-form.addEventListener("submit", (e) => {
+$("composer").addEventListener("submit", (e) => {
   e.preventDefault();
   const line = type.value.trim();
   if (!line) return;
@@ -79,26 +187,266 @@ form.addEventListener("submit", (e) => {
   void start().then((on) => (on ? conversation.send(line) : undefined));
 });
 
-type Now = { hear: string; speak: string; turn: string; progress: number | null };
+// --- Tabs, metrics and events -------------------------------------------------
 
-/** The models' download, until hearing is ready; then what can't be done, if anything. */
-async function watch(): Promise<void> {
-  for (;;) {
-    const now = (await post("/engine/status", {}).catch(() => null)) as Now | null;
-    if (now) {
-      talk.disabled = now.hear !== "ready";
-      const coming = [now.hear, now.speak, now.turn].includes("getting");
-      if (coming && now.progress !== null)
-        status.textContent = `Getting the voice models: ${String(Math.round(now.progress * 100))}%`;
-      else if (coming) status.textContent = "Getting the voice models…";
-      else if (now.hear !== "ready")
-        status.textContent = "Couldn't get hearing ready: see the server's log.";
-      else if (now.speak !== "ready")
-        status.textContent = "Replies are shown, not said: speaking isn't ready here.";
-      else status.textContent = "";
-      if (!coming && now.hear === "ready") return;
-    } else status.textContent = "Can't reach the server.";
-    await new Promise((r) => setTimeout(r, 1000));
-  }
+const tabs = { tabTalk: "log", tabMetrics: "metrics" } as const;
+for (const [tab, pane] of Object.entries(tabs))
+  $(tab).addEventListener("click", () => {
+    for (const [t, p] of Object.entries(tabs)) {
+      $(t).setAttribute("aria-selected", String(t === tab));
+      $(p).hidden = p !== pane;
+    }
+  });
+
+function renderMetrics(): void {
+  const cell = (ms?: number) => el("td", {}, ms === undefined ? "–" : secs(ms));
+  const head = el(
+    "tr",
+    {},
+    ...["Turn", "In all", "Pause", "Hearing", "Agent", "First words", "Voice"].map((h) =>
+      el("th", {}, h),
+    ),
+  );
+  const rows = turns.map((t, i) =>
+    el(
+      "tr",
+      {},
+      el("td", {}, String(i + 1)),
+      cell(t.ms),
+      cell(t.pause_ms),
+      cell(t.hear_ms),
+      cell(t.agent_ms),
+      cell(t.first_words_ms),
+      cell(t.voice_ms),
+    ),
+  );
+  $("metrics").replaceChildren(
+    turns.length
+      ? el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows))
+      : el(
+          "div",
+          { className: "empty" },
+          "Each turn's time shows here: from you going quiet to its first sound.",
+        ),
+  );
 }
-void watch();
+renderMetrics();
+
+function logEvent(e: ConversationEvent): void {
+  const time = new Date(e.at);
+  const stamp = `${time.toLocaleTimeString([], { hour12: false })}.${String(time.getMilliseconds()).padStart(3, "0").slice(0, 2)}`;
+  const what =
+    e.kind === "heard" || e.kind === "speaking"
+      ? `"${e.text}"`
+      : e.kind === "step"
+        ? e.text
+        : e.kind === "words"
+          ? `first words after ${secs(e.ms)}`
+          : "";
+  const events = $("events");
+  events.append(el("div", {}, el("span", {}, stamp), el("em", {}, e.kind), what));
+  while (events.children.length > 200) events.firstElementChild?.remove();
+  events.scrollTop = events.scrollHeight;
+}
+
+// --- Agent --------------------------------------------------------------------
+
+type AgentList = { agents: { id: string; label: string; about?: string }[]; chosen: string };
+
+function renderAgents(list: AgentList): void {
+  $("agents").replaceChildren(
+    ...list.agents.map((a) => {
+      const radio = el("input", {
+        type: "radio",
+        name: "agent",
+        value: a.id,
+        checked: a.id === list.chosen,
+      });
+      radio.addEventListener("change", () => {
+        void post("/agents/choose", { id: a.id }).then((l) => {
+          renderAgents(l as AgentList);
+        });
+      });
+      return el(
+        "label",
+        {},
+        radio,
+        el("span", {}, a.label, ...(a.about ? [el("small", {}, a.about)] : [])),
+      );
+    }),
+  );
+}
+void post("/agents", {}).then((l) => {
+  renderAgents(l as AgentList);
+});
+
+// --- Models -------------------------------------------------------------------
+
+const ROLES: readonly Role[] = ["hear", "hearTurn", "speak", "detect"];
+/** What an optional role's empty choice means. */
+const NONE: Partial<Record<Role, string>> = {
+  hearTurn: "Same as hearing · nothing to download",
+  detect: "Loudness only · nothing to download",
+};
+const mb = (bytes?: number) => (bytes ? `${String(Math.round(bytes / 1e6))} MB` : "");
+
+function renderModels(models: Models, now: VoiceNow | null): void {
+  for (const role of ROLES) {
+    const r: RoleModels = models[role];
+    const select = $<HTMLSelectElement>(`model-${role}`);
+    const options = r.options.map((o) => {
+      const chosen = o.name === r.chosen;
+      const where =
+        chosen && r.state === "getting"
+          ? `getting${now?.progress != null ? ` ${String(Math.round(now.progress * 100))}%` : ""}`
+          : o.here === false
+            ? "download"
+            : chosen && r.state === "none"
+              ? "not ready"
+              : "here";
+      const text = [o.label, mb(o.bytes), where].filter(Boolean).join(" · ");
+      const title = [o.about, o.licence && `Licence: ${o.licence}`].filter(Boolean).join(". ");
+      return el("option", { value: o.name, selected: chosen, title }, text);
+    });
+    if (r.optional)
+      options.push(el("option", { value: "", selected: r.chosen === null }, NONE[role] ?? "None"));
+    select.replaceChildren(...options);
+  }
+  const chosen = ROLES.map((role) =>
+    models[role].options.find((o) => o.name === models[role].chosen),
+  ).filter((o) => o !== undefined);
+  const here = chosen.filter((o) => o.here !== false).length;
+  const bytes = chosen.reduce((sum, o) => sum + (o.bytes ?? 0), 0);
+  $("statModels").textContent =
+    `${String(here)} of ${String(chosen.length)} here · ${mb(bytes) || "0 MB"}`;
+}
+
+let models: Models | null = null;
+for (const role of ROLES)
+  $<HTMLSelectElement>(`model-${role}`).addEventListener("change", (e) => {
+    const name = (e.target as HTMLSelectElement).value || null;
+    void engine
+      .choose(role, name)
+      .then(async (m) => {
+        if (m) models = m;
+        if (role === "speak") await loadVoices();
+        void refresh();
+      })
+      .catch((err: unknown) => {
+        $("status").textContent = err instanceof Error ? err.message : String(err);
+      });
+  });
+
+// --- Voice and fillers ----------------------------------------------------------
+
+async function loadVoices(): Promise<void> {
+  const voices = await engine.voices().catch(() => []);
+  const select = $<HTMLSelectElement>("voice");
+  const chosen = kept.get("voice");
+  select.replaceChildren(
+    ...voices.map((v) =>
+      el(
+        "option",
+        { value: v.name, selected: v.name === chosen },
+        v.about ? `${v.name} · ${v.about}` : v.name,
+      ),
+    ),
+  );
+  select.disabled = !voices.length;
+  $<HTMLButtonElement>("sample").disabled = !voices.length;
+}
+$<HTMLSelectElement>("voice").addEventListener("change", (e) => {
+  const voice = (e.target as HTMLSelectElement).value;
+  kept.set("voice", voice);
+  conversation.setVoice(voice);
+});
+$("sample").addEventListener("click", () => {
+  const voice = $<HTMLSelectElement>("voice").value;
+  void engine.speak(`Hi, I'm ${voice}. This is how I sound.`, { voice }).then((wav) => {
+    if (wav) void new Audio(URL.createObjectURL(new Blob([wav], { type: "audio/wav" }))).play();
+  });
+});
+
+const fillersOn = $<HTMLInputElement>("fillersOn");
+const fillerWords = $<HTMLInputElement>("fillerWords");
+fillersOn.checked = kept.get("fillersOn") !== "0";
+fillerWords.value = fillerList()
+  .map((f) => f.replace(/\.$/, ""))
+  .join(", ");
+fillerWords.disabled = !fillersOn.checked;
+const applyFillers = () => {
+  kept.set("fillersOn", fillersOn.checked ? "1" : "0");
+  kept.set("fillers", fillerWords.value);
+  fillerWords.disabled = !fillersOn.checked;
+  conversation.setFillers(fillersOn.checked ? fillerList() : false);
+};
+fillersOn.addEventListener("change", applyFillers);
+fillerWords.addEventListener("change", applyFillers);
+
+// --- Devices ------------------------------------------------------------------
+
+/** Names show only once the microphone may be used: listed again after Talk. */
+async function listDevices(): Promise<void> {
+  const { microphones, speakers } = await audioDevices().catch(() => ({
+    microphones: [],
+    speakers: [],
+  }));
+  const fill = (id: string, list: { id: string; label: string }[], chosen: string | null) => {
+    $(id).replaceChildren(
+      el("option", { value: "" }, "This computer's own"),
+      ...list
+        .filter((d) => d.id && d.id !== "default")
+        .map((d, i) =>
+          el(
+            "option",
+            { value: d.id, selected: d.id === chosen },
+            d.label || `${id === "microphone" ? "Microphone" : "Speaker"} ${String(i + 1)}`,
+          ),
+        ),
+    );
+  };
+  fill("microphone", microphones, kept.get("microphone"));
+  fill("speaker", speakers, kept.get("speaker"));
+  // Where the browser can't choose where sound goes, there is nothing to pick.
+  $("speakerField").hidden = !("setSinkId" in AudioContext.prototype);
+}
+$<HTMLSelectElement>("microphone").addEventListener("change", (e) => {
+  const id = (e.target as HTMLSelectElement).value;
+  kept.set("microphone", id);
+  void conversation.setMicrophone(id || undefined);
+});
+$<HTMLSelectElement>("speaker").addEventListener("change", (e) => {
+  const id = (e.target as HTMLSelectElement).value;
+  kept.set("speaker", id);
+  void conversation.setSpeaker(id || undefined);
+});
+void listDevices();
+
+// --- Status -------------------------------------------------------------------
+
+/** The engine's state, every second: the header's pill, and whether Talk can be pressed. */
+async function refresh(): Promise<void> {
+  const now = await engine.status().catch(() => null);
+  $("statServer").textContent = now ? "Connected" : "Can't reach it";
+  const dot = $("dot");
+  if (!now) {
+    dot.dataset.state = "";
+    $("status").textContent = "Can't reach the server";
+    return;
+  }
+  const getting = [now.hear, now.speak, now.turn].includes("getting");
+  $<HTMLButtonElement>("talk").disabled = now.hear !== "ready";
+  dot.dataset.state = getting ? "getting" : now.hear === "ready" ? "ready" : "";
+  $("status").textContent = getting
+    ? `Getting models${now.progress !== null ? ` · ${String(Math.round(now.progress * 100))}%` : "…"}`
+    : now.hear !== "ready"
+      ? "Hearing isn't ready"
+      : now.speak !== "ready"
+        ? "Replies shown, not said"
+        : "Models ready";
+  if (getting || !models) models = await engine.models().catch(() => models);
+  if (models) renderModels(models, now);
+}
+void loadVoices();
+void refresh();
+setInterval(() => void refresh(), 1000);
