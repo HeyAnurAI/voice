@@ -23,6 +23,13 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ### Fixed
 
+- A short command after a few seconds of a room's hum ("yes", "dark mode") was heard as
+  nothing, and the turn was lost: hearing scales a turn to its loudness as a whole. Only the
+  voice is heard now, with 150 ms either side, whichever model hears. Through the engine, 40 of
+  40 short lines after 0.5–5 s of hum were heard, where most had come back empty.
+- A turn heard just after the voice stopped could miss its last word: the recording hands its
+  sound over every 200 ms. It is asked for all it holds before each hearing now. With 2 s of a
+  room's hum before each of 40 lines, no turn was lost (5 were before).
 - A turn whose first hearing came back empty, so soon after the last word, was dropped, words
   and all. It is heard again now, and such a hearing no longer ends a turn early.
 

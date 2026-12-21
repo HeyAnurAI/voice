@@ -20,7 +20,7 @@ export type ReadyContext = PartContext & {
 type Ready = (context: ReadyContext) => Promise<void>;
 
 import type { VoiceInfo } from "../catalog.ts";
-import { VOICED } from "../audio.ts";
+import { FRAME, RATE, VOICED } from "../audio.ts";
 
 export type { VoiceInfo };
 
@@ -67,6 +67,30 @@ export type SpeakingPart = PartDetails & {
 
 /** Enough voice to be a word: about an eighth of a second of it. "Yes" and "stop" pass. */
 export const hasSpeech = (sure: readonly number[]) => sure.filter((p) => p >= VOICED).length >= 4;
+
+/**
+ * How much of the quiet either side of the voice is kept: soft starts and ends are often
+ * unvoiced. More of it is more hum to throw hearing off: 150 ms heard 60 short lines after a
+ * room's hum word for word 58 times, 300 ms 45 times (2026-12-21).
+ */
+const AROUND_MS = 150;
+
+/**
+ * The sound from just before the first voiced 32 ms to just after the last (`sure`, one answer
+ * per FRAME from its start): what is heard. Hearing scales a turn to its loudness as a whole, and
+ * a short "yes" after seconds of a room's hum came back as nothing (2026-12-21). The pauses
+ * inside are kept.
+ */
+export function voiceOnly(pcm: Float32Array, sure: readonly number[]): Float32Array {
+  const first = sure.findIndex((p) => p >= VOICED);
+  const last = sure.findLastIndex((p) => p >= VOICED);
+  if (first < 0) return pcm;
+  const around = Math.round((AROUND_MS / 1000) * RATE);
+  return pcm.subarray(
+    Math.max(0, first * FRAME - around),
+    Math.min(pcm.length, (last + 1) * FRAME + around),
+  );
+}
 
 /** How sure each 32 ms is a voice (0 to 1), for sound that follows what it was last given. */
 export type Listener = (pcm: Float32Array) => Promise<number[]>;

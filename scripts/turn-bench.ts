@@ -36,6 +36,7 @@ import { silero } from "../src/node/models/silero.ts";
 import { parakeet } from "../src/node/models/parakeet.ts";
 import { moonshine } from "../src/node/models/moonshine.ts";
 import { smartTurn } from "../src/node/models/smart-turn.ts";
+import { hasSpeech, voiceOnly, type HearingPart } from "../src/node/parts.ts";
 import { FRAME, RATE } from "../src/audio.ts";
 
 const LEAD_S = 0.5;
@@ -60,6 +61,13 @@ const vad = silero();
 const quick = moonshine();
 const sure = parakeet();
 const ending = smartTurn();
+
+/** As the engine hears: nothing where there is no voice, and only the voice where there is. */
+async function hearVoice(part: HearingPart, pcm: Float32Array): Promise<string> {
+  const voiced = await vad.listener(at)(pcm);
+  if (!hasSpeech(voiced)) return "";
+  return part.hear(voiceOnly(pcm, voiced), at);
+}
 
 type Clip = { id: string; kind: string; text: string; pcm: Float32Array; voice: string };
 function wav(file: string): Float32Array {
@@ -249,7 +257,7 @@ async function play(clip: Clip, method: Method): Promise<Result> {
       const one: { at: number; done?: boolean; text?: string } = { at: lastLoud };
       early = one;
       const { value, ms: took } = await timed(`turn:${clip.voice}/${clip.id}:${String(upTo)}`, () =>
-        sure.hear(sound.slice(0, upTo), at).catch(() => ""),
+        hearVoice(sure, sound.slice(0, upTo)).catch(() => ""),
       );
       later(now + took, () => {
         one.done = true;
@@ -287,7 +295,7 @@ async function play(clip: Clip, method: Method): Promise<Result> {
       lastCaption = now;
       const { value, ms: took } = await timed(
         `caption:${clip.voice}/${clip.id}:${String(upTo)}`,
-        () => quick.hear(sound.slice(0, upTo), at).catch(() => ""),
+        () => hearVoice(quick, sound.slice(0, upTo)).catch(() => ""),
       );
       later(now + took, () => {
         captioning = false;

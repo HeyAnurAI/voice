@@ -67,6 +67,8 @@ export async function audioDevices(): Promise<{
 
 /** How often, while a reply is said, the microphone is listened to for the person talking over it. */
 const OVER_MS = 500;
+/** How long to wait for the recording to hand over what it holds, before hearing it without. */
+const FLUSH_MS = 150;
 /** How long the room has been quiet before word of a run is said. */
 const NEWS_QUIET_MS = 1500;
 /** How long with nothing said before the microphone is switched off. */
@@ -597,10 +599,31 @@ export class Conversation {
     this.sameSince = performance.now();
   }
 
+  /**
+   * The recording to now. It hands its sound over every 200 ms: heard just after the voice stops,
+   * the last of it may not be handed over yet, and a word cut short is heard as another, or as
+   * nothing ("about the" as "about it"; 2026-12-21). Asked for, it comes in a few ms.
+   */
+  private flushed(recorder: MediaRecorder): Promise<void> {
+    if (recorder.state !== "recording") return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => {
+        recorder.removeEventListener("dataavailable", done);
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(done, FLUSH_MS);
+      recorder.addEventListener("dataavailable", done);
+      recorder.requestData();
+    });
+  }
+
   /** What the recording holds so far, as words. */
   private async hear(turn = false, /** Only the last seconds of it. */ tail = 0): Promise<string> {
     const recorder = this.recorder;
-    if (!recorder || !this.decodeCtx || !this.chunks.length) return "";
+    if (!recorder || !this.decodeCtx) return "";
+    await this.flushed(recorder);
+    if (recorder !== this.recorder || !this.chunks.length) return "";
     try {
       const sound = await this.decodeCtx.decodeAudioData(
         await new Blob(this.chunks, { type: recorder.mimeType }).arrayBuffer(),

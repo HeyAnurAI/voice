@@ -5,7 +5,13 @@ import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import type { EndingPart, HearingPart, SpeakingPart } from "./parts.ts";
+import {
+  voiceOnly,
+  type DetectingPart,
+  type EndingPart,
+  type HearingPart,
+  type SpeakingPart,
+} from "./parts.ts";
 import { defaultVoiceDir, VoiceEngine } from "./engine.ts";
 import { countHere, fetchTo } from "./fetch-to.ts";
 
@@ -128,6 +134,49 @@ describe("a download's progress", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect((await engine.status()).progress).toBeNull();
     finish();
+  });
+});
+
+describe("hearing only the voice", () => {
+  /** A detector that hears a voice in frames 50 to 59 (1.6 s to 1.9 s), whatever it is given. */
+  const detector: DetectingPart = {
+    name: "detect",
+    ready: () => Promise.resolve(),
+    listener: () => (pcm) =>
+      Promise.resolve(
+        Array.from({ length: Math.floor(pcm.length / 512) }, (_, i) =>
+          i >= 50 && i < 60 ? 0.9 : 0.02,
+        ),
+      ),
+  };
+
+  it("hears from just before the voice to just after it, not the quiet around it", async () => {
+    const given: number[] = [];
+    const hearing: HearingPart = {
+      ...part("hear"),
+      hear: (pcm) => {
+        given.push(pcm.length);
+        return Promise.resolve("yes");
+      },
+    };
+    const engine = new VoiceEngine({
+      dir: path.join(mkdtempSync(path.join(tmpdir(), "anur-voice-")), "voice"),
+      hear: hearing,
+      speak: part("speak"),
+      detect: detector,
+    });
+    await engine.setOn(true);
+    await engine.fetchBehind();
+    // Five seconds of sound with a third of a second of voice in it.
+    expect(await engine.hear(new Float32Array(80_000), { turn: true })).toBe("yes");
+    // The voice, 50 × 512 to 60 × 512 samples, and 150 ms (2,400 samples) either side.
+    expect(given).toEqual([60 * 512 + 2400 - (50 * 512 - 2400)]);
+  });
+
+  it("keeps the sound whole where the voice reaches its ends, or there is none to go by", () => {
+    const pcm = new Float32Array(10 * 512);
+    expect(voiceOnly(pcm, [0.9, 0, 0, 0, 0, 0, 0, 0, 0, 0.9]).length).toBe(pcm.length);
+    expect(voiceOnly(pcm, []).length).toBe(pcm.length);
   });
 });
 
