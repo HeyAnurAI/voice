@@ -2,7 +2,7 @@
  * A conversation turn by turn, from what `Conversation` already tells: its events and its
  * messages. No DOM here: the panel draws it, tests read it, and an export is its JSON.
  */
-import type { ConversationEvent, Message } from "../conversation.ts";
+import type { ConversationEvent, Message } from "../types.ts";
 import type { LocalCommand } from "../local.ts";
 import type { TurnNumbers } from "../timing.ts";
 
