@@ -15,7 +15,8 @@ import { defaultVoiceDir } from "./engine.ts";
 import { phonon } from "./models/phonon.ts";
 import { showDownloads } from "./progress.ts";
 import { askSetup, hasModels, savedSetup, saveSetup } from "./setup-prompt.ts";
-import { SETUPS, type Setup } from "./setups.ts";
+import { mb } from "../downloads.ts";
+import { SETUPS, setupBytes, type Setup } from "./setups.ts";
 import { defaultEngine, serve } from "./server.ts";
 import { makeWavs } from "./wavs.ts";
 
@@ -32,7 +33,7 @@ Serving:
   --port <port>        4400 by default.
   --host <host>        127.0.0.1 by default: this computer only.
   --dir <folder>       Where the models are kept (${defaultVoiceDir()}).
-  --setup <setup>      Which models: recommended (all, about 834 MB), smaller (no Parakeet)
+  --setup <setup>      Which models: recommended (all, about ${mb(setupBytes("recommended"))}), smaller (no Parakeet)
                        or lightest (no Parakeet, the computer's own voice). Asked the first
                        time in a terminal; recommended where it can't ask.
   -h, --help
@@ -117,16 +118,13 @@ if (values.setup && !SETUPS.some((s) => s.setup === values.setup)) {
 // models are here already keeps them without being asked.
 const given = values.setup as Setup | undefined;
 const before = await savedSetup(dir);
-const setup: Setup =
-  given ??
-  before ??
-  ((await hasModels(dir)) || !process.stdin.isTTY || !process.stdout.isTTY
-    ? "recommended"
-    : await askSetup(dir));
+const ask =
+  !given && !before && !(await hasModels(dir)) && process.stdin.isTTY && process.stdout.isTTY;
+const setup: Setup = given ?? before ?? (ask ? await askSetup(dir) : "recommended");
 const engine = defaultEngine({ dir, setup });
-if (setup !== before) {
-  await saveSetup(dir, setup);
-  // The setup's parts become the ones kept, over any picked on the page before.
+if (setup !== before) await saveSetup(dir, setup).catch(() => undefined);
+// Only a setup picked now (asked, or --setup) goes over what was picked on the page before.
+if (given || ask) {
   const models = await engine.models();
   for (const role of ["hear", "hearTurn", "speak", "detect", "endTurn"] as const)
     await engine.choose(role, models[role].chosen);
@@ -166,5 +164,8 @@ const stopShowing = showDownloads(engine);
 for (const ending of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
   process.on(ending, () => {
     stopShowing();
-    void server.close().then(() => process.exit(0));
+    // The engine too: downloads under way stop, and their half-fetched files go.
+    const closed = server.close().then(() => engine.close());
+    const cap = new Promise((resolve) => setTimeout(resolve, 3000).unref());
+    void Promise.race([closed, cap]).finally(() => process.exit(0));
   });

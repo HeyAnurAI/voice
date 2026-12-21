@@ -81,6 +81,8 @@ function speaker(): Speaker | null {
     };
   if (process.platform === "win32") {
     const script = [
+      // stdin as UTF-8, not the console's code page: quotes and dashes come through.
+      "[Console]::InputEncoding = [System.Text.Encoding]::UTF8",
       "Add-Type -AssemblyName System.Speech",
       "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer",
       "if ($env:VOICE_NAME) { $s.SelectVoice($env:VOICE_NAME) }",
@@ -140,9 +142,11 @@ function speaker(): Speaker | null {
  */
 export function systemVoice(): SpeakingPart {
   const own = speaker();
-  let voices: VoiceInfo[] = [];
+  const DEFAULT: VoiceInfo = { name: "Default", about: "The voice set in your system's settings" };
+  // "Default" from the start: a picker has something to show before ready() ends.
+  let voices: VoiceInfo[] = [DEFAULT];
   let program: string | null = null;
-  return {
+  const part: SpeakingPart = {
     name: "system-voice",
     label: own?.label ?? "System voice",
     about: own?.about ?? "The computer's own voice",
@@ -155,44 +159,56 @@ export function systemVoice(): SpeakingPart {
     ready: async () => {
       const why = own ? await own.check() : "No system voice on this platform.";
       if (why) throw Object.assign(new Error(why), { permanent: true });
-      // First, the voice set in the system's settings: what a picker starts on.
-      voices = [
-        { name: "Default", about: "The voice set in your system's settings" },
-        ...((await own?.voices()) ?? []),
-      ];
+      voices = [DEFAULT, ...((await own?.voices()) ?? [])];
       // On Linux, eSpeak NG where it is, else the older eSpeak.
       program = process.platform === "linux" && !(await onPath("espeak-ng")) ? "espeak" : null;
+      // A word said to no one: a voice that is there but can't speak fails here, not mid-reply.
+      await sayTo("Ready.", undefined);
     },
     speak: async (text, { piece, voice }) => {
-      if (!own) return;
-      const out = path.join(
-        tmpdir(),
-        `voice-say-${String(process.pid)}-${Math.random().toString(36).slice(2, 8)}.wav`,
-      );
-      const known =
-        voice && voice !== "Default" && voices.some((v) => v.name === voice) ? voice : undefined;
-      const run = own.run(out, known);
-      try {
-        await new Promise<void>((resolve, reject) => {
-          const child = spawn(program ?? run.program, run.args, {
-            windowsHide: true,
-            stdio: ["pipe", "ignore", "pipe"],
-            ...(run.env ? { env: run.env } : {}),
-          });
-          let errors = "";
-          child.stderr.on("data", (c: Buffer) => (errors += c.toString("utf8")));
-          child.on("error", reject);
-          child.on("close", (code) => {
-            if (code === 0) resolve();
-            else reject(new Error(errors.trim() || `${run.program} stopped (${String(code)}).`));
-          });
-          child.stdin.on("error", () => undefined);
-          child.stdin.end(text);
-        });
-        piece(new Uint8Array(await readFile(out)));
-      } finally {
-        await rm(out, { force: true });
-      }
+      piece(await sayTo(text, voice));
     },
   };
+  return part;
+
+  /** The text as a WAV, from the system's own voice; given up on after 30 seconds. */
+  async function sayTo(text: string, voice: string | undefined): Promise<Uint8Array> {
+    if (!own) throw new Error("No system voice on this platform.");
+    const out = path.join(
+      tmpdir(),
+      `voice-say-${String(process.pid)}-${Math.random().toString(36).slice(2, 8)}.wav`,
+    );
+    const known =
+      voice && voice !== "Default" && voices.some((v) => v.name === voice) ? voice : undefined;
+    const run = own.run(out, known);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn(program ?? run.program, run.args, {
+          windowsHide: true,
+          stdio: ["pipe", "ignore", "pipe"],
+          ...(run.env ? { env: run.env } : {}),
+        });
+        const timer = setTimeout(() => {
+          child.kill();
+          reject(new Error(`${run.program} took over 30 seconds to speak.`));
+        }, 30_000);
+        let errors = "";
+        child.stderr.on("data", (c: Buffer) => (errors += c.toString("utf8")));
+        child.on("error", (e) => {
+          clearTimeout(timer);
+          reject(e);
+        });
+        child.on("close", (code) => {
+          clearTimeout(timer);
+          if (code === 0) resolve();
+          else reject(new Error(errors.trim() || `${run.program} stopped (${String(code)}).`));
+        });
+        child.stdin.on("error", () => undefined);
+        child.stdin.end(text);
+      });
+      return new Uint8Array(await readFile(out));
+    } finally {
+      await rm(out, { force: true });
+    }
+  }
 }

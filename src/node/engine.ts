@@ -42,6 +42,13 @@ const STATUS: Record<Role, keyof VoiceStatus | null> = {
   endTurn: null,
 };
 type AnyPart = HearingPart | SpeakingPart | DetectingPart | EndingPart;
+
+/** What went wrong, with its cause: "fetch failed" alone doesn't say the network is down. */
+function why(e: unknown): string {
+  const message = e instanceof Error ? e.message : String(e);
+  const cause = e instanceof Error && e.cause instanceof Error ? e.cause.message : "";
+  return cause && !message.includes(cause) ? `${message}: ${cause}` : message;
+}
 /** The open microphone kept for telling whether a turn is over: Smart Turn hears eight seconds. */
 const KEPT = 8 * RATE;
 /** Roles that may be left empty. */
@@ -117,6 +124,8 @@ export class VoiceEngine {
   private readonly fetches = new Map<AnyPart, AbortController>();
   /** Bytes each role's part has fetched while getting ready, for its progress bar. */
   private readonly got: Partial<Record<Role, { got: number }>> = {};
+  /** Roles whose part can't run on this computer at all: not tried again, and said so. */
+  private readonly unavailable = new Set<Role>();
   private now: VoiceStatus = { hear: "none", speak: "none", turn: "none" };
 
   private readonly dir: string;
@@ -197,6 +206,8 @@ export class VoiceEngine {
    * part's files are fetched now if voice is on. Kept for the next run, per app.
    */
   async choose(role: Role, name: string | null): Promise<void> {
+    // On top of what was picked before: choosing before voice is on doesn't lose those.
+    if (!this.loaded) await this.loadChoices();
     const part = name === null ? null : (this.pool[role].find((p) => p.name === name) ?? null);
     if (name !== null && !part) throw new Error(`No part named ${name} for ${role}.`);
     if (part === null && !OPTIONAL.has(role)) throw new Error(`${role} can't be left empty.`);
@@ -208,6 +219,7 @@ export class VoiceEngine {
     this.set(role, part);
     const key = STATUS[role];
     if (key) this.cannot.delete(key);
+    this.unavailable.delete(role);
     delete this.failed[role];
     if (was) this.fetches.get(was)?.abort();
     await this.saveChoices();
@@ -254,7 +266,10 @@ export class VoiceEngine {
   }
 
   /** What this app chose last time, where those parts are still offered. */
+  private loaded = false;
+
   private async loadChoices(): Promise<void> {
+    this.loaded = true;
     const text = await readFile(this.chosenFile, "utf8").catch(() => null);
     if (!text) return;
     let names: Partial<Record<Role, string | null>>;
@@ -326,24 +341,28 @@ export class VoiceEngine {
     const downloads: Download[] = [];
     for (const [role, part] of roles) {
       const total = part?.bytes ?? 0;
-      if (!part || !total) continue;
+      // A part with nothing to fetch is shown only when it can't run here: it says why.
+      if (!part || (!total && !this.unavailable.has(role))) continue;
       const got = Math.min(total, this.got[role]?.got ?? 0);
       const error = this.failed[role];
       const state: Download["state"] =
         parts[role] === "ready"
           ? "here"
-          : error
-            ? "failed"
-            : parts[role] === "getting" || got > 0
-              ? "getting"
-              : "waiting";
+          : this.unavailable.has(role)
+            ? "unavailable"
+            : error
+              ? "failed"
+              : parts[role] === "getting" || got > 0
+                ? "getting"
+                : "waiting";
       downloads.push({
         role,
         label: part.label ?? part.name,
         got: state === "here" ? total : got,
         total,
         state,
-        ...(state === "failed" && error ? { error } : {}),
+        ...((state === "failed" || state === "unavailable") && error ? { error } : {}),
+        ...(state === "failed" ? { retrying: this.on && this.tries <= 5 } : {}),
       });
     }
     return {
@@ -416,9 +435,12 @@ export class VoiceEngine {
       .then(() => {
         // A fetch that failed (the network dropped) is tried again in a while, a few times; a
         // part that can't run here at all isn't.
-        const missing = (Object.keys(this.now) as (keyof VoiceStatus)[]).some(
-          (k) => this.now[k] === "none" && !this.cannot.has(k),
-        );
+        const missing =
+          (Object.keys(this.now) as (keyof VoiceStatus)[]).some(
+            (k) => this.now[k] === "none" && !this.cannot.has(k),
+          ) ||
+          (!!this.speech && !this.speechReady && !this.unavailable.has("detect")) ||
+          (!!this.ending && !this.endingReady && !this.unavailable.has("endTurn"));
         if (this.on && missing && this.tries++ < 5)
           setTimeout(() => void this.fetchBehind(), 30_000);
       })
@@ -449,6 +471,8 @@ export class VoiceEngine {
   }
 
   private async make(which: keyof VoiceStatus, part: HearingPart | SpeakingPart): Promise<void> {
+    // A try under way isn't a failure: its bar shows until it ends one way or the other.
+    delete this.failed[ROLE_OF[which]];
     try {
       const signal = this.fetchSignal(part);
       const counter = { got: 0 };
@@ -469,9 +493,11 @@ export class VoiceEngine {
     } catch (e) {
       if (!this.still(which, part)) return;
       this.mark(which, "none");
-      if (this.on && !this.stop.signal.aborted)
-        this.failed[ROLE_OF[which]] = e instanceof Error ? e.message : String(e);
-      if ((e as { permanent?: boolean } | null)?.permanent) this.cannot.add(which);
+      if (this.on && !this.stop.signal.aborted) this.failed[ROLE_OF[which]] = why(e);
+      if ((e as { permanent?: boolean } | null)?.permanent) {
+        this.cannot.add(which);
+        this.unavailable.add(ROLE_OF[which]);
+      }
       if (!this.on) return;
       console.warn(`Voice couldn't get ${part.name} ready:`, e);
     }
@@ -480,6 +506,7 @@ export class VoiceEngine {
   /** Small and not shown in the status: until it is here, loudness stands in for it. */
   private async makeSpeech(): Promise<void> {
     const part = this.speech;
+    delete this.failed.detect;
     try {
       const counter = { got: 0 };
       this.got.detect = counter;
@@ -493,8 +520,8 @@ export class VoiceEngine {
       if (part === this.speech) this.speechReady = !!part && !this.stop.signal.aborted;
       delete this.failed.detect;
     } catch (e) {
-      if (this.on && part === this.speech)
-        this.failed.detect = e instanceof Error ? e.message : String(e);
+      if (this.on && part === this.speech) this.failed.detect = why(e);
+      if ((e as { permanent?: boolean } | null)?.permanent) this.unavailable.add("detect");
       if (this.on)
         console.warn(`Voice couldn't get ${this.speech?.name ?? "its detector"} ready:`, e);
     }
@@ -504,6 +531,7 @@ export class VoiceEngine {
   private async makeEnding(): Promise<void> {
     const part = this.ending;
     if (!part) return;
+    delete this.failed.endTurn;
     try {
       const counter = { got: 0 };
       this.got.endTurn = counter;
@@ -517,8 +545,8 @@ export class VoiceEngine {
       if (part === this.ending) this.endingReady = !this.stop.signal.aborted;
       delete this.failed.endTurn;
     } catch (e) {
-      if (this.on && part === this.ending)
-        this.failed.endTurn = e instanceof Error ? e.message : String(e);
+      if (this.on && part === this.ending) this.failed.endTurn = why(e);
+      if ((e as { permanent?: boolean } | null)?.permanent) this.unavailable.add("endTurn");
       if (this.on) console.warn(`Voice couldn't get ${part.name} ready:`, e);
     }
   }

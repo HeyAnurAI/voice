@@ -25,6 +25,7 @@ import {
   meanwhile,
   PURPOSE,
   sampled,
+  sentence,
   timeLeft,
   totals,
 } from "../downloads.ts";
@@ -551,13 +552,15 @@ function renderDownload(now: EngineStatus): void {
         ? el("span", { className: "size here" }, `${mb(d.total)} ✓`)
         : d.state === "failed"
           ? el("span", { className: "size failed" }, "failed")
-          : el(
-              "span",
-              { className: "size" },
-              d.state === "waiting"
-                ? `${mb(d.total)} · waiting`
-                : `${String(Math.round(d.got / 1e6))} / ${mb(d.total)}`,
-            );
+          : d.state === "unavailable"
+            ? el("span", { className: "size" }, "not available here")
+            : el(
+                "span",
+                { className: "size" },
+                d.state === "waiting"
+                  ? `${mb(d.total)} · waiting`
+                  : `${String(Math.round(d.got / 1e6))} / ${mb(d.total)}`,
+              );
     const row = el(
       "div",
       { className: "m" },
@@ -565,8 +568,14 @@ function renderDownload(now: EngineStatus): void {
       size,
       bar(d.got / d.total, d.state === "here"),
     );
-    if (d.state === "failed")
-      row.append(el("span", { className: "why" }, `${failure(d.error ?? "")}. ${meanwhile(d)}`));
+    if (d.state === "failed" || d.state === "unavailable")
+      row.append(
+        el(
+          "span",
+          { className: d.state === "failed" ? "why" : "why quiet" },
+          [d.error ? sentence(failure(d.error)) : "", meanwhile(d)].filter(Boolean).join(" "),
+        ),
+      );
     return row;
   });
   const [talkNow, ...rest] = canTalk(now).split(". ");
@@ -585,26 +594,19 @@ function renderDownload(now: EngineStatus): void {
       el("b", {}, `${talkNow ?? ""}${rest.length ? "." : ""}`),
       rest.length ? ` ${rest.join(". ")}` : "",
     ),
-    el(
-      "div",
-      { className: "where" },
-      "Saved in",
-      el("code", { title: now.dir }, now.dir),
-      copyButton(now.dir),
-    ),
+    el("div", { className: "where" }, "Saved in", el("code", { title: now.dir }, now.dir), copy),
   );
   drawnDir = now.dir;
 }
 
-function copyButton(dir: string): HTMLButtonElement {
-  const button = el("button", { className: "btn small", type: "button" }, "Copy");
-  button.addEventListener("click", () => {
-    void navigator.clipboard.writeText(drawnDir || dir).then(() => {
-      button.textContent = "Copied";
-    });
+// One button, kept across redraws: a card rebuilt each second would lose a click and its "Copied".
+const copy = el("button", { className: "btn small", type: "button" }, "Copy");
+copy.addEventListener("click", () => {
+  void navigator.clipboard.writeText(drawnDir).then(() => {
+    copy.textContent = "Copied";
+    setTimeout(() => (copy.textContent = "Copy"), 1500);
   });
-  return button;
-}
+});
 
 // --- Status -------------------------------------------------------------------
 
@@ -619,7 +621,12 @@ async function refresh(): Promise<void> {
     return;
   }
   const { parts, errors } = now;
-  renderDownload(now);
+  // The card is extra: whatever goes wrong in it, Talk below is still enabled.
+  try {
+    renderDownload(now);
+  } catch (e) {
+    console.warn("The download card couldn't be drawn:", e);
+  }
   const getting = Object.values(parts).includes("getting");
   const share = totals(now.downloads);
   $<HTMLButtonElement>("talk").disabled = parts.hear !== "ready";

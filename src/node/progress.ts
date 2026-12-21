@@ -8,6 +8,8 @@ import {
   meanwhile,
   PURPOSE,
   sampled,
+  sentence,
+  settled,
   timeLeft,
   totals,
 } from "../downloads.ts";
@@ -25,9 +27,11 @@ export function progressLines(status: EngineStatus, left: string | null, colour 
   const lines = [`Getting the voice models, once: ${mb(total)} into`, tilde(status.dir), ""];
   for (const d of status.downloads) {
     const head = `  ${d.label.padEnd(name)}  ${PURPOSE[d.role].padEnd(20)}`;
-    if (d.state === "failed") {
-      lines.push(`${head}${c("31", "failed")}`);
-      lines.push(`    ${c("31", failure(d.error ?? ""))}`);
+    if (d.state === "failed" || d.state === "unavailable") {
+      lines.push(
+        `${head}${d.state === "failed" ? c("31", "failed") : c("2", "not available here")}`,
+      );
+      if (d.error) lines.push(`    ${c(d.state === "failed" ? "31" : "2", failure(d.error))}`);
       lines.push(`    ${c("2", meanwhile(d))}`);
       continue;
     }
@@ -46,12 +50,34 @@ export function progressLines(status: EngineStatus, left: string | null, colour 
   return lines;
 }
 
+/** What is left once nothing more is coming: what is here, what isn't, and whether they can talk. */
+export function endLines(status: EngineStatus): string[] {
+  const here = status.downloads.filter((d) => d.state === "here");
+  const not = status.downloads.filter((d) => d.state !== "here");
+  const bytes = here.reduce((sum, d) => sum + d.total, 0);
+  return [
+    not.length
+      ? `The voice models are here (${mb(bytes)}), but not ${not.map((d) => d.label).join(", ")}: ${not.map((d) => `${sentence(failure(d.error ?? ""))} ${meanwhile(d)}`).join(" ")}`
+      : `The voice models are here: ${mb(bytes)} in ${tilde(status.dir)}`,
+    canTalk(status),
+  ];
+}
+
+/** Lines no wider than the window: a wrapped line would throw the redraw out. */
+const clip = (line: string, width: number) => {
+  // eslint-disable-next-line no-control-regex
+  const plain = line.replace(/\x1b\[[0-9;]*m/g, "");
+  return plain.length <= width ? line : `${plain.slice(0, Math.max(0, width - 1))}…`;
+};
+
 /**
- * Shows the models' download until it is done: a block redrawn in place in a terminal; a line
- * as each model starts, at each quarter and when it ends where output is piped. Stops itself.
+ * Shows the models' download until nothing more is coming: a block redrawn in place in a
+ * terminal big enough for it; else, and where output is piped, a line as each model starts,
+ * at each quarter and when it ends. Stops itself.
  */
 export function showDownloads(engine: VoiceEngine, out: NodeJS.WriteStream = process.stdout) {
-  const live = out.isTTY;
+  // The block needs room: 80 columns, and rows for five models with a failure each.
+  const live = !!out.isTTY && (out.columns ?? 0) >= 80 && (out.rows ?? 0) >= 24;
   let drawn = 0;
   let shown = false;
   let samples: { at: number; got: number }[] = [];
@@ -59,18 +85,20 @@ export function showDownloads(engine: VoiceEngine, out: NodeJS.WriteStream = pro
   const say = (line: string) => out.write(`${line}\n`);
   const tick = async () => {
     const now = await engine.status();
-    if (!shown && !downloading(now)) {
-      // Nothing to fetch, or not started yet: stop once every model is here.
-      if (now.on && now.downloads.every((d) => d.state === "here")) clearInterval(timer);
+    const coming = downloading(now);
+    if (!shown && !coming) {
+      // Nothing to fetch, or not started yet: stop once nothing more will come.
+      if (now.on && settled(now)) clearInterval(timer);
       return;
     }
     const { got, total } = totals(now.downloads);
     samples = sampled(samples, Date.now(), got);
-    const done = now.downloads.every((d) => d.state === "here");
+    const done = !coming;
     if (live) {
-      const lines = done
-        ? [`The voice models are here: ${mb(total)} in ${tilde(now.dir)}`, canTalk(now)]
-        : progressLines(now, timeLeft(samples, total - got), true);
+      const width = (out.columns ?? 80) - 1;
+      const lines = (
+        done ? endLines(now) : progressLines(now, timeLeft(samples, total - got), true)
+      ).map((l) => clip(l, width));
       // Up to where the block began, then each line written over.
       if (drawn) out.write(`\x1b[${String(drawn)}A`);
       for (const l of lines) out.write(`\x1b[2K${l}\n`);
@@ -87,12 +115,12 @@ export function showDownloads(engine: VoiceEngine, out: NodeJS.WriteStream = pro
         if (said.get(d.role) === quarter || (d.state === "waiting" && !said.has(d.role))) continue;
         said.set(d.role, quarter);
         say(
-          d.state === "failed"
-            ? `${d.label}: failed: ${failure(d.error ?? "")}. ${meanwhile(d)}`
+          d.state === "failed" || d.state === "unavailable"
+            ? `${d.label}: ${d.state === "failed" ? "failed" : "not available here"}: ${sentence(failure(d.error ?? ""))} ${meanwhile(d)}`
             : `${d.label}: ${d.state === "here" ? `here (${mb(d.total)})` : quarter}`,
         );
       }
-      if (done) say(`The voice models are here: ${mb(total)} in ${now.dir}`);
+      if (done) for (const l of endLines(now)) say(l);
     }
     shown = true;
     if (done) clearInterval(timer);

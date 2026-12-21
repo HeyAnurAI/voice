@@ -2,7 +2,7 @@ import { readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import type * as Ort from "onnxruntime-node";
-import { fetchTo, has } from "../fetch-to.ts";
+import { countHere, fetchTo, has } from "../fetch-to.ts";
 import { spoken } from "./moonshine.ts";
 import type { HearingPart } from "../parts.ts";
 import { RATE } from "../../audio.ts";
@@ -272,7 +272,9 @@ export function parakeet(options: { runtime?: string } = {}): HearingPart {
     },
     ready: async ({ dir, fetching, signal }) => {
       const missing = [];
-      for (const f of TURN_FILES) if (!(await has(path.join(at(dir), f.name)))) missing.push(f);
+      for (const f of TURN_FILES)
+        if (await has(path.join(at(dir), f.name))) await countHere(path.join(at(dir), f.name));
+        else missing.push(f);
       if (missing.length) fetching();
       for (const f of missing)
         await fetchTo(TURN_FROM + f.name, path.join(at(dir), f.name), f.sha256, signal);

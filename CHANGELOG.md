@@ -5,6 +5,25 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Fixed
+
+- The download's progress no longer misleads: a model that can't run on this computer (Phonon
+  on Linux) says so and isn't waited on; a retry under way shows its bar; Silero and Smart
+  Turn are tried again too, and a model no longer tried says so; files already here count from
+  the start; Phonon's own model fetch counts toward its bar; failures keep their cause ("fetch
+  failed: getaddrinfo ENOTFOUND …"). The terminal block keeps to the window's width and falls
+  back to a line per step in a small one. Ctrl-C ends `npx voice`'s downloads and removes their
+  half-fetched files. Model sizes are their files' real sizes.
+- `Download.state` may be `"unavailable"`, and `Download.retrying` says whether a failed one is
+  tried again. Code that builds an `EngineStatus` itself needs `downloads` and `dir`.
+- The first-run setup question: an upgrade with models and page picks keeps them, and isn't
+  asked; `--setup` given again wins over earlier picks; keys typed before the question shows
+  don't answer it; it keeps to an 80-column terminal; application-mode arrows, Esc and q work.
+  Where Phonon has no runner (Linux), the setups say the system voice speaks, and Lightest isn't
+  offered (it would be Smaller). The system voice offers "Default" at once, says a word in
+  `ready()` so one that can't speak fails there, gives up after 30 s, and reads UTF-8 on
+  Windows. Choosing a part before voice is on keeps what was picked before.
+
 ### Added
 
 - A first-run choice of setup in `npx voice`: Recommended (every model, about 834 MB),
