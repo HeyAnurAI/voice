@@ -13,6 +13,7 @@ import type {
 } from "../catalog.ts";
 import {
   hasSpeech,
+  voiceOnly,
   type DetectingPart,
   type EndingPart,
   type HearingPart,
@@ -601,15 +602,18 @@ export class VoiceEngine {
     { turn = false, soFar }: { turn?: boolean; soFar?: (words: string) => void } = {},
   ): Promise<string> {
     if (this.now.hear !== "ready") return "";
-    // No voice in it, no words: given a murmur, hearing makes them up ("Thank you.").
+    // No voice in it, no words: given a murmur, hearing makes them up ("Thank you."). With a
+    // voice, only the voice is heard, not the quiet around it.
+    let sound = pcm;
     if (this.speech && this.speechReady) {
       const sure = await this.speech
         .listener({ dir: this.dir })(pcm)
         .catch(() => null);
       if (sure && !hasSpeech(sure)) return "";
+      if (sure) sound = voiceOnly(pcm, sure);
     }
     const part = turn && this.turn && this.now.turn === "ready" ? this.turn : this.hearing;
-    return part.hear(pcm, { dir: this.dir, ...(soFar ? { soFar } : {}) });
+    return part.hear(sound, { dir: this.dir, ...(soFar ? { soFar } : {}) });
   }
 
   /** The text as speech, each piece of sound as it is made; false when speaking isn't ready or failed. */
