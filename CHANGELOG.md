@@ -5,6 +5,11 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Fixed
+
+- `serveStdio` answers only the engine's own calls: a line asking for `constructor` or another
+  name every object has reached it, instead of "No such call."
+
 ## 1.3.0 (2026-12-21)
 
 ### Added
