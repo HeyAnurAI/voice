@@ -432,14 +432,18 @@ function renderModels(models: Models, now: EngineStatus | null): void {
                 failed
                 ? "not ready"
                 : "loading"
-              : "here";
+              : o.sendsTo
+                ? "online"
+                : "here";
       const text = [o.label, mb(o.bytes), where].filter(Boolean).join(" · ");
       const title = [
         chosen && r.state === "none" && failed,
         o.about,
+        o.sendsTo && "Needs the internet",
         o.licence && `Licence: ${o.licence}`,
       ]
-        .filter(Boolean)
+        .filter((t): t is string => !!t)
+        .map((t) => t.replace(/\.+$/, ""))
         .join(". ");
       return { value: o.name, selected: chosen, title, text };
     });

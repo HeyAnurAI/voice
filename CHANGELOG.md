@@ -5,6 +5,14 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Added
+
+- Hearing and speaking by a service, with your key: Deepgram and OpenAI hear, ElevenLabs and
+  OpenAI speak (`deepgramHearing`, `openaiHearing`, `elevenLabsSpeech`, `openaiSpeech`). Each is
+  offered on the page only when its key is set (`DEEPGRAM_API_KEY`, `OPENAI_API_KEY`,
+  `ELEVENLABS_API_KEY`), marked "online", and never chosen by itself. No new dependencies.
+- A part can say where it sends what it hears or says (`sendsTo`); the page shows it.
+
 ## 1.1.0 (2026-12-21)
 
 ### Changed

@@ -1,4 +1,5 @@
 import { appleSpeech } from "./models/apple.ts";
+import { cloudChoices } from "./models/cloud.ts";
 import { moonshine } from "./models/moonshine.ts";
 import { parakeet } from "./models/parakeet.ts";
 import { phonon, PTTS_BUILDS } from "./models/phonon.ts";
@@ -67,6 +68,8 @@ export function partsFor(
   const plain = systemVoice();
   const speak = setup === "lightest" || !natural ? plain : natural;
   const other = speak === plain ? natural : plain;
+  // Services whose keys are set are offered too, never chosen by themselves.
+  const cloud = cloudChoices();
   return {
     hear: moonshine(),
     ...(setup === "recommended" ? { hearTurn: turn } : {}),
@@ -74,9 +77,9 @@ export function partsFor(
     detect: silero(),
     endTurn: smartTurn(),
     choices: {
-      ...(process.platform === "darwin" ? { hear: [appleSpeech()] } : {}),
-      ...(setup === "recommended" ? {} : { hearTurn: [turn] }),
-      ...(other ? { speak: [other] } : {}),
+      hear: [...(process.platform === "darwin" ? [appleSpeech()] : []), ...cloud.hear],
+      hearTurn: [...(setup === "recommended" ? [] : [turn]), ...cloudChoices().hear],
+      speak: [...(other ? [other] : []), ...cloud.speak],
     },
   };
 }
