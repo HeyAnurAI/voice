@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { access, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
@@ -10,6 +11,12 @@ export const has = (file: string) =>
     () => true,
     () => false,
   );
+
+/**
+ * Bytes fetched within a run of `counted.run(counter, …)`: the engine counts each part's
+ * download this way, so a part reports its progress without being told how.
+ */
+export const counted = new AsyncLocalStorage<{ got: number }>();
 
 /** How long a fetch may go without a byte before it is given up on. */
 let STALL_MS = 60_000;
@@ -39,6 +46,8 @@ export async function fetchTo(
   const stop = signal ? AbortSignal.any([signal, stalled.signal]) : stalled.signal;
   // Its own name while it comes: another app on this computer may be fetching the same file.
   const part = `${file}.${String(process.pid)}-${Math.random().toString(36).slice(2, 8)}.part`;
+  const counter = counted.getStore();
+  let got = 0;
   try {
     const res = await fetch(url, { signal: stop });
     if (!res.ok || !res.body) throw new Error(`${url}: ${String(res.status)}`);
@@ -48,6 +57,8 @@ export async function fetchTo(
     body.on("data", (chunk: Buffer) => {
       hash.update(chunk);
       nudge();
+      got += chunk.length;
+      if (counter) counter.got += chunk.length;
     });
     await pipeline(body, createWriteStream(part), { signal: stop });
     if (sha256 && hash.digest("hex") !== sha256)
@@ -56,6 +67,7 @@ export async function fetchTo(
   } catch (e) {
     // Stopped, failed or wrong: what came of it goes, so tries never pile up.
     await rm(part, { force: true });
+    if (counter) counter.got -= got;
     throw e;
   } finally {
     clearTimeout(idle);

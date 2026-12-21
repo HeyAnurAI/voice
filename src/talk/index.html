@@ -18,6 +18,7 @@
         --accent-soft: #e8efff;
         --ok: #1f9d55;
         --warn: #c27c0e;
+        --bad: #d1372e;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         font-size: 13px;
       }
@@ -33,6 +34,7 @@
           --accent-soft: #1e2a4a;
           --ok: #3fbf74;
           --warn: #e3a23b;
+          --bad: #ff6b5e;
         }
       }
       * {
@@ -96,6 +98,10 @@
       input {
         font: inherit;
         color: inherit;
+      }
+      .btn.small {
+        padding: 3px 9px;
+        font-size: 12px;
       }
       .btn {
         border: 1px solid var(--line);
@@ -210,6 +216,104 @@
         display: grid;
         gap: 16px;
         align-content: start;
+      }
+      /* The models' download, while it lasts (Mock - Voice Model Download). */
+      .download {
+        margin: 18px 22px 0;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px;
+        display: grid;
+        gap: 12px;
+      }
+      .download .title {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+      }
+      .download .title b {
+        font-size: 14px;
+      }
+      .download .title span,
+      .download .hint,
+      .download .where {
+        color: var(--soft);
+      }
+      .download .track {
+        height: 6px;
+        border-radius: 3px;
+        background: var(--bg);
+        overflow: hidden;
+      }
+      .download .track b {
+        display: block;
+        height: 100%;
+        background: var(--accent);
+        border-radius: 3px;
+        transition: width 0.4s;
+      }
+      .download .models {
+        display: grid;
+        gap: 10px;
+      }
+      .download .m {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 4px 12px;
+        align-items: center;
+      }
+      .download .m small {
+        color: var(--faint);
+        margin-left: 6px;
+      }
+      .download .m .size {
+        color: var(--soft);
+        font-variant-numeric: tabular-nums;
+      }
+      .download .m .size.here {
+        color: var(--ok);
+      }
+      .download .m .size.failed,
+      .download .m .why {
+        color: var(--bad);
+      }
+      .download .m .track {
+        grid-column: 1 / -1;
+        height: 4px;
+      }
+      .download .m .track.here b {
+        background: var(--ok);
+      }
+      .download .m .why {
+        grid-column: 1 / -1;
+        font-size: 12px;
+      }
+      .download .hint b {
+        color: var(--ink);
+        font-weight: 550;
+      }
+      .download .where {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        border-top: 1px solid var(--line);
+        padding-top: 10px;
+      }
+      .download .where code {
+        flex: 1;
+        font:
+          11.5px ui-monospace,
+          Menlo,
+          monospace;
+        background: var(--bg);
+        color: var(--ink);
+        padding: 3px 7px;
+        border-radius: 6px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .empty {
         color: var(--faint);
@@ -492,6 +596,7 @@
           <button class="tab" role="tab" id="tabTalk" aria-selected="true">Conversation</button>
           <button class="tab" role="tab" id="tabMetrics" aria-selected="false">Metrics</button>
         </div>
+        <div class="download" id="download" hidden></div>
         <div class="log" id="log"></div>
         <div class="log" id="metrics" hidden></div>
         <div id="note"></div>

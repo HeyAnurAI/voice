@@ -18,6 +18,23 @@ export type EngineStatus = {
   parts: Record<Role, PartState>;
   /** Why a role's part isn't ready, where getting it ready failed. */
   errors: Partial<Record<Role, string>>;
+  /** Each part that fetches files, and how far its download has come. */
+  downloads: Download[];
+  /** The folder the files are kept in. */
+  dir: string;
+};
+
+/** One part's download, for a progress bar. */
+export type Download = {
+  role: Role;
+  /** The part's name for people: "Parakeet TDT 0.6B". */
+  label: string;
+  /** Bytes fetched by this run so far, and about how many the part fetches in all. */
+  got: number;
+  total: number;
+  /** Not started, coming, here, or failed (`error` says why; it is tried again). */
+  state: "waiting" | "getting" | "here" | "failed";
+  error?: string;
 };
 
 /** The engine's places for a part. `hearTurn`, `detect` and `endTurn` may be empty. */

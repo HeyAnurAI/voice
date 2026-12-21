@@ -17,6 +17,17 @@ import {
   type RoleModels,
   type EngineStatus,
 } from "../index.ts";
+import {
+  canTalk,
+  downloading,
+  failure,
+  mb,
+  meanwhile,
+  PURPOSE,
+  sampled,
+  timeLeft,
+  totals,
+} from "../downloads.ts";
 import { LOGO_HEIGHTS, logoDots } from "../logo.ts";
 
 const post = async (to: string, body: unknown): Promise<unknown> => {
@@ -379,8 +390,6 @@ const NONE: Partial<Record<Role, string>> = {
   hearTurn: "Same as hearing · nothing to download",
   detect: "Loudness only · nothing to download",
 };
-const mb = (bytes?: number) => (bytes ? `${String(Math.round(bytes / 1e6))} MB` : "");
-
 function renderModels(models: Models, now: EngineStatus | null): void {
   for (const role of ROLES) {
     const r: RoleModels = models[role];
@@ -513,6 +522,90 @@ $<HTMLSelectElement>("speaker").addEventListener("change", (e) => {
 });
 void listDevices();
 
+// --- The models' download -------------------------------------------------------
+
+let samples: { at: number; got: number }[] = [];
+let drawnDir = "";
+
+/** Each model's progress, what it's for, where the files go, and whether they can talk yet. */
+function renderDownload(now: EngineStatus): void {
+  const card = $("download");
+  const show = downloading(now);
+  card.hidden = !show;
+  if (!show) {
+    samples = [];
+    return;
+  }
+  const { got, total } = totals(now.downloads);
+  samples = sampled(samples, Date.now(), got);
+  const left = timeLeft(samples, total - got);
+  const bar = (part: number, here = false) =>
+    el(
+      "div",
+      { className: `track${here ? " here" : ""}` },
+      el("b", { style: `width:${String(Math.round(part * 100))}%` }),
+    );
+  const rows = now.downloads.map((d) => {
+    const size =
+      d.state === "here"
+        ? el("span", { className: "size here" }, `${mb(d.total)} ✓`)
+        : d.state === "failed"
+          ? el("span", { className: "size failed" }, "failed")
+          : el(
+              "span",
+              { className: "size" },
+              d.state === "waiting"
+                ? `${mb(d.total)} · waiting`
+                : `${String(Math.round(d.got / 1e6))} / ${mb(d.total)}`,
+            );
+    const row = el(
+      "div",
+      { className: "m" },
+      el("span", {}, el("b", {}, d.label), el("small", {}, PURPOSE[d.role])),
+      size,
+      bar(d.got / d.total, d.state === "here"),
+    );
+    if (d.state === "failed")
+      row.append(el("span", { className: "why" }, `${failure(d.error ?? "")}. ${meanwhile(d)}`));
+    return row;
+  });
+  const [talkNow, ...rest] = canTalk(now).split(". ");
+  card.replaceChildren(
+    el(
+      "div",
+      { className: "title" },
+      el("b", {}, "Getting the voice models"),
+      el("span", {}, [`${mb(got)} of ${mb(total)}`, left].filter(Boolean).join(" · ")),
+    ),
+    bar(total ? got / total : 0),
+    el("div", { className: "models" }, ...rows),
+    el(
+      "p",
+      { className: "hint" },
+      el("b", {}, `${talkNow ?? ""}${rest.length ? "." : ""}`),
+      rest.length ? ` ${rest.join(". ")}` : "",
+    ),
+    el(
+      "div",
+      { className: "where" },
+      "Saved in",
+      el("code", { title: now.dir }, now.dir),
+      copyButton(now.dir),
+    ),
+  );
+  drawnDir = now.dir;
+}
+
+function copyButton(dir: string): HTMLButtonElement {
+  const button = el("button", { className: "btn small", type: "button" }, "Copy");
+  button.addEventListener("click", () => {
+    void navigator.clipboard.writeText(drawnDir || dir).then(() => {
+      button.textContent = "Copied";
+    });
+  });
+  return button;
+}
+
 // --- Status -------------------------------------------------------------------
 
 /** The engine's state, every second: the header's pill, and whether Talk can be pressed. */
@@ -526,12 +619,14 @@ async function refresh(): Promise<void> {
     return;
   }
   const { parts, errors } = now;
+  renderDownload(now);
   const getting = Object.values(parts).includes("getting");
+  const share = totals(now.downloads);
   $<HTMLButtonElement>("talk").disabled = parts.hear !== "ready";
   dot.dataset.state = getting ? "getting" : parts.hear === "ready" ? "ready" : "";
   // What isn't ready says why, where the engine knows.
   $("status").textContent = getting
-    ? `Getting models${now.progress !== null ? ` · ${String(Math.round(now.progress * 100))}%` : "…"}`
+    ? `Getting models${share.total ? ` · ${String(Math.floor((share.got / share.total) * 100))}%` : "…"}`
     : parts.hear !== "ready"
       ? `Hearing isn't ready${errors.hear ? `: ${errors.hear}` : ""}`
       : parts.speak !== "ready"

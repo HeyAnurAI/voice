@@ -1,10 +1,13 @@
 import { mkdtempSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { EndingPart, HearingPart, SpeakingPart } from "./parts.ts";
 import { defaultVoiceDir, VoiceEngine } from "./engine.ts";
+import { fetchTo } from "./fetch-to.ts";
 
 const exists = (file: string) =>
   access(file).then(
@@ -374,5 +377,60 @@ describe("switching voice off", () => {
     await engine.choose("hear", "quick");
     await new Promise((r) => setTimeout(r, 10));
     expect(aborted).toBe(true);
+  });
+});
+
+describe("each model's download, as it comes", () => {
+  it("tells each part's bytes as they come, then that it is here; and why one failed", async () => {
+    // A file sent in two halves, the second held until the test lets it go.
+    let send: () => void = () => undefined;
+    const held = new Promise<void>((r) => (send = r));
+    const server = createServer((req, res) => {
+      if (req.url === "/missing") {
+        res.writeHead(404).end();
+        return;
+      }
+      res.writeHead(200, { "content-length": "2000" });
+      res.write(Buffer.alloc(1000, 1));
+      void held.then(() => res.end(Buffer.alloc(1000, 1)));
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const at = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+    const fetching = (name: string, url: string): HearingPart & SpeakingPart => ({
+      ...part(name),
+      label: `${name} model`,
+      bytes: 2000,
+      ready: async ({ dir, fetching: told, signal }) => {
+        told();
+        await fetchTo(url, path.join(dir, name, "model.onnx"), undefined, signal);
+      },
+    });
+    const dir = path.join(mkdtempSync(path.join(tmpdir(), "voice-progress-")), "voice");
+    const engine = new VoiceEngine({
+      dir,
+      hear: fetching("hear", `${at}/model`),
+      speak: fetching("speak", `${at}/missing`),
+    });
+    try {
+      await engine.setOn(true);
+      const of = async (role: string) =>
+        (await engine.status()).downloads.find((d) => d.role === role);
+      await expect.poll(async () => (await of("hear"))?.got).toBe(1000);
+      expect(await of("hear")).toMatchObject({
+        label: "hear model",
+        state: "getting",
+        total: 2000,
+      });
+      await expect.poll(async () => (await of("speak"))?.state).toBe("failed");
+      expect((await of("speak"))?.error).toContain("404");
+      send();
+      await expect.poll(async () => (await of("hear"))?.state).toBe("here");
+      expect(await of("hear")).toMatchObject({ got: 2000, total: 2000 });
+      expect((await engine.status()).dir).toBe(dir);
+    } finally {
+      send();
+      await engine.close();
+      server.close();
+    }
   });
 });

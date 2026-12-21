@@ -5,6 +5,13 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Added
+
+- The models' download, model by model: what each is for, its size and progress, how long is
+  left, where the files go, and whether you can talk yet. `npx voice` redraws it in place (a
+  line per step when piped); the talk console shows it as a card. `status()` gains `downloads`
+  and `dir`.
+
 ## 0.3.1 (2026-12-20)
 
 ### Fixed
