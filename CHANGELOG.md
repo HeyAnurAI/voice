@@ -7,6 +7,52 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ### Fixed
 
+- `npx voice` starts on the next free port (up to 4409) when 4400 is taken, instead of
+  stopping; with `--port` it says that port is in use.
+- `npx voice` says when it's started in a folder iCloud Drive syncs (iCloud itself, or Desktop
+  and Documents kept in iCloud), where agents can fail to save their files and replies don't come.
+
+## 1.0.0 (2026-12-21)
+
+### Fixed
+
+- The talk console's model pickers close when clicked away from: they were rebuilt every
+  second, even while open. A model getting ready says "loading", not "not ready", which now
+  means it failed (and says why).
+- A model picker's label keeps up once the model is ready ("Phonon 31M · loading" stayed until a
+  reload): the console asks for the models until every part is ready, and changes a picker's
+  words in place, even while it is in use.
+
+### Added
+
+- A log of each run: `serve()` writes the page's events and each line asked of the agent, with
+  how long it took and how it ended (done, empty, error, stopped), as JSON lines in the
+  system's temporary folder (`heyanurai-voice/logs`), and removes logs over a week old.
+  `npx voice` prints where; `serve({ log: false })` keeps none. Transcripts are in it, and it
+  never leaves the computer.
+- A `dropped` event: a turn let go of without asking the agent, because its hearing found no
+  words or only an "um", with what the captions and the hearing heard. The console shows it.
+
+### Added
+
+- `npx voice` opens the talk page in the browser (`--no-open` not to), shows its address on a
+  line of its own, underlined and clickable where the terminal can, and says when a newer
+  version is out, with the command to update (asked of npm at most once a day; never in CI, or
+  with `VOICE_NO_UPDATE_CHECK`). Its lines are in colour in a terminal, and plain where piped or
+  with `NO_COLOR`.
+
+### Changed
+
+- The testing kit's `timeline` gives each event's time since the start as `sinceStartMs`. It
+  was `ms`, which hid the `ms` of a `turn`, `hearing`, `words` or `ended` event: a test reading
+  `timeline` times needs `sinceStartMs` now.
+- The README installs with `--ignore-scripts`: onnxruntime-node's install script only fetches
+  GPU libraries on Linux that voice doesn't use, and npm warned about it.
+
+## 0.4.0 (2026-12-21)
+
+### Fixed
+
 - The download's progress no longer misleads: a model that can't run on this computer (Phonon
   on Linux) says so and isn't waited on; a retry under way shows its bar; Silero and Smart
   Turn are tried again too, and a model no longer tried says so; files already here count from

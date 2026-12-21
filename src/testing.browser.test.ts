@@ -80,6 +80,10 @@ describe("a voice flow under test", () => {
     const kinds = open.timeline.map((e) => e.kind);
     expect(kinds.indexOf("heard")).toBeLessThan(kinds.indexOf("asked"));
     expect(kinds.indexOf("asked")).toBeLessThan(kinds.indexOf("speaking"));
+    // Each event as the conversation gave it: a turn's own ms is its time, not the timeline's.
+    const sound = open.timeline.find((e) => e.kind === "turn");
+    expect(sound && "pauseMs" in sound ? sound.ms : null).toBe(turn?.numbers?.ms);
+    expect(sound?.sinceStartMs).toBeGreaterThan(turn?.at ?? 0);
   }, 30_000);
 
   it("gives nothing for silence, and a command without asking the agent", async () => {

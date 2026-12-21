@@ -845,12 +845,21 @@ export class Conversation {
     this.early = null;
     this.verdict = null;
     let line = early && early.at === this.lastLoud ? await early.heard : await this.hear(true);
+    const heard = line;
+    const caption = this.lastHeard;
     // "Thank you." out of a murmur: the other hearing is asked, and no words there is nothing said.
     if (madeUp(line) && !said(this.lastHeard).length && !said(await this.hear()).length) line = "";
     this.record();
     if (turn !== this.turn) return;
     // A cough or an "um" is not a message. "Yes" is: it may be the answer to what was just asked.
     if (!said(line).length || scrap(line)) {
+      this.event({
+        kind: "dropped",
+        caption,
+        heard,
+        why: said(line).length ? "not a message" : "no words",
+        at: Date.now(),
+      });
       // The reply was stopped for what turned out to be nothing (a cough, an "mm"): its rest is said after all.
       const cut = this.cut;
       this.cut = null;

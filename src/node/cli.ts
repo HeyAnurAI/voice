@@ -14,6 +14,9 @@ import { commandAgent } from "./command.ts";
 import { defaultVoiceDir } from "./engine.ts";
 import { phonon } from "./models/phonon.ts";
 import { showDownloads } from "./progress.ts";
+import { openBrowser, styler } from "./terminal.ts";
+import { laterVersion } from "./update-check.ts";
+import { inICloud } from "./icloud.ts";
 import { askSetup, hasModels, savedSetup, saveSetup } from "./setup-prompt.ts";
 import { mb } from "../downloads.ts";
 import { SETUPS, setupBytes, type Setup } from "./setups.ts";
@@ -30,12 +33,13 @@ Serving:
   --agent "<command>"  Another agent: a command run for each line, the line on its stdin,
                        its stdout said as it comes. Claude Code, Codex and Gemini are
                        offered by themselves when they are installed.
-  --port <port>        4400 by default.
+  --port <port>        4400 by default, or the next free one.
   --host <host>        127.0.0.1 by default: this computer only.
   --dir <folder>       Where the models are kept (${defaultVoiceDir()}).
   --setup <setup>      Which models: recommended (all, about ${mb(setupBytes("recommended"))}), smaller (no Parakeet)
                        or lightest (no Parakeet, the computer's own voice). Asked the first
                        time in a terminal; recommended where it can't ask.
+  --no-open            Don't open the page in the browser (it is, in a terminal).
   -h, --help
 
 wavs: one WAV for each line of a file, for tests (@heyanurai/voice/testing). A "…" in a
@@ -60,6 +64,7 @@ const { values, positionals } = parseArgs({
     voice: { type: "string" },
     "pause-ms": { type: "string" },
     setup: { type: "string" },
+    "no-open": { type: "boolean" },
     help: { type: "boolean", short: "h" },
   },
 });
@@ -76,7 +81,7 @@ try {
   createRequire(import.meta.url).resolve("onnxruntime-node");
 } catch {
   process.stderr.write(
-    "The models need onnxruntime-node beside this package:\n  npm install @heyanurai/voice onnxruntime-node\n",
+    "The models need onnxruntime-node beside this package:\n  npm install @heyanurai/voice onnxruntime-node --ignore-scripts\n",
   );
   process.exit(1);
 }
@@ -114,6 +119,12 @@ if (values.setup && !SETUPS.some((s) => s.setup === values.setup)) {
   process.stderr.write(`--setup is one of: ${SETUPS.map((s) => s.setup).join(", ")}.\n`);
   process.exit(1);
 }
+// iCloud can hold back the agents' files here (Claude Code's conversation among them): said, not stopped.
+if (await inICloud(process.cwd()))
+  process.stderr.write(
+    `${styler(process.stderr).yellow("This folder syncs with iCloud Drive, which can keep agents from reading or saving their files.")}\n` +
+      "If replies don't come, start voice in a folder outside iCloud.\n\n",
+  );
 // Asked once, on a first run in a terminal; given with --setup; else as it was. Someone whose
 // models are here already keeps them without being asked.
 const given = values.setup as Setup | undefined;
@@ -136,17 +147,45 @@ const agents = [
     : []),
   ...(await installedAgents()),
 ];
-const server = await serve({
-  engine,
-  agents,
-  ...(values.port ? { port: Number(values.port) } : {}),
-  ...(values.host ? { host: values.host } : {}),
-}).catch((e: unknown) => {
-  process.stderr.write(`Couldn't start: ${e instanceof Error ? e.message : String(e)}\n`);
+// 4400 unless given; when another run has it, the next free one up to 4409.
+const ports = values.port ? [Number(values.port)] : Array.from({ length: 10 }, (_, i) => 4400 + i);
+async function listen(): Promise<Awaited<ReturnType<typeof serve>>> {
+  for (const port of ports) {
+    const host = values.host ? { host: values.host } : {};
+    const started = await serve({ engine, agents, port, ...host }).catch((e: unknown) => e);
+    if (!(started instanceof Error)) return started as Awaited<ReturnType<typeof serve>>;
+    const busy = (started as NodeJS.ErrnoException).code === "EADDRINUSE";
+    if (busy && port !== ports.at(-1)) continue;
+    process.stderr.write(
+      busy
+        ? `Couldn't start: port ${String(port)} is in use. Pick another with --port <port>.\n`
+        : `Couldn't start: ${started.message}\n`,
+    );
+    process.exit(1);
+  }
   process.exit(1);
-});
-process.stdout.write(`Talk at ${server.url}\n`);
-process.stdout.write(`Agents: ${agents.map((a) => a.label).join(", ")}. Pick one on the page.\n`);
+}
+const server = await listen();
+// The address first and plain to see, clickable where the terminal can, and opened for them.
+const look = styler();
+const pkg = createRequire(import.meta.url)("../../package.json") as {
+  name: string;
+  version: string;
+};
+const later = process.stdout.isTTY ? await laterVersion(pkg.name, pkg.version, dir) : null;
+if (later)
+  process.stdout.write(
+    `${look.yellow(`A newer ${pkg.name} is out: ${later} (you have ${pkg.version}).`)}\n` +
+      `Update with: ${look.bold(`npm install ${pkg.name}@latest`)}\n`,
+  );
+const opening = !!process.stdout.isTTY && !values["no-open"] && !process.env.CI;
+process.stdout.write(
+  `\n  ${look.bold("Talk at")}  ${look.link(server.url)}${opening ? look.dim("  (opening in your browser)") : ""}\n` +
+    `  ${look.dim(`Agents: ${agents.map((a) => a.label).join(", ")}. Pick one on the page.`)}\n` +
+    (server.log ? `  ${look.dim(`Log: ${server.log}`)}\n` : "") +
+    "\n",
+);
+if (opening) openBrowser(server.url);
 
 // The models' download, model by model, until they are all here.
 if (process.stdout.isTTY) {

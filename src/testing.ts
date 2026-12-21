@@ -21,8 +21,11 @@ export type Sound = ArrayBuffer | Uint8Array | Blob | string | URL;
 /** When a sound was played, in ms since the conversation started. */
 export type Played = { start: number; end: number };
 
-/** Something the conversation did, and when, in ms since it started. */
-export type TimelineEvent = ConversationEvent & { ms: number };
+/**
+ * Something the conversation did, as it gave it, and when: `sinceStartMs` after it started. An
+ * event's own `ms` (a turn's, a hearing's) is its own, as `onEvent` has it.
+ */
+export type TimelineEvent = ConversationEvent & { sinceStartMs: number };
 
 /** One turn of the person's, and what came of it. */
 export type TestTurn = {
@@ -191,7 +194,7 @@ export class TestConversation {
   private note(event: ConversationEvent): void {
     this.lastEventAt = Date.now();
     const ms = event.at - this.started;
-    this.timeline.push({ ...event, ms });
+    this.timeline.push({ ...event, sinceStartMs: ms });
     const turn = this.turns.at(-1);
     if (event.kind === "heard")
       this.turns.push({
