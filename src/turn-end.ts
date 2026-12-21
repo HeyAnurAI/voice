@@ -18,8 +18,11 @@ export const CAPTION_MS = 450;
 export const STILL_MS = 1300;
 /** Sound with nobody's voice in it for this long ends a turn, however loud it is. */
 export const VOICELESS_MS = 700;
-/** How soon after the sound drops the engine is asked whether the turn sounds finished. */
-export const ASK_MS = 80;
+/**
+ * How soon after the sound drops the engine is asked whether the turn sounds finished: at once,
+ * and the turn's hearing with it (2026-12-21; it was 80 ms, the hearing after the answer).
+ */
+export const ASK_MS = 0;
 /** How much of the microphone before the turn began goes with it when asking. */
 export const BEFORE_MS = 1500;
 
