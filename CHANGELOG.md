@@ -5,6 +5,8 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+## 1.3.0 (2026-12-21)
+
 ### Added
 
 - `defaultEngine()` takes what a packaged app ships: `runtime` (its ONNX runtime), `app` (its
