@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-21",
+  "commit": "e2e59b6",
+  "metrics": {
+    "Whole lines: the turn ends after the last word, median (ms)": 500,
+    "Whole lines: … p90 (ms)": 560,
+    "Whole lines cut off": "0/160",
+    "Whole lines waited on over 2 s": 5,
+    "Paused after \"about\", \"the\", \"and\": cut off": "8/20",
+    "Paused after other words (\"summarize\", \"box\"): cut off": "27/30",
+    "Paused after \"um\", \"uh\": cut off": "3/16",
+    "Paused after a whole sentence: cut off (either is fair)": "14/14",
+    "Listening phrases that stop a reply": "1/44",
+    "Interruptions that don't stop it": "0/20"
+  }
+}

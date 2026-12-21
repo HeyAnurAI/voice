@@ -50,6 +50,7 @@
     "release": "node scripts/release.mjs",
     "prepublishOnly": "pnpm build",
     "test:e2e": "pnpm build && vitest run --config vitest.e2e.config.ts",
+    "eval": "node scripts/eval.ts",
     "format:check": "prettier --check .",
     "check:downloads": "node scripts/check-downloads.mjs"
   },
