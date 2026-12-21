@@ -8,6 +8,9 @@
  *
  *   node scripts/turn-bench.ts <models folder> <recordings folder>...
  *
+ * `--current` replays only the rule the conversation has now (as `pnpm eval` does), and
+ * `--out <file>` says where the turns go (turn-bench.json by default).
+ *
  * A folder with a set.json says each clip's kind ("whole", or a pause mid-thought); a folder
  * of WAVs alone is taken as whole turns. Sound is 16 kHz, one channel, 16-bit.
  */
@@ -38,9 +41,18 @@ import { FRAME, RATE } from "../src/audio.ts";
 const LEAD_S = 0.5;
 const TAIL_S = 4;
 
-const [dir, ...folders] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const flag = (name: string) => args.includes(name);
+const value = (name: string) => {
+  const at = args.indexOf(name);
+  return at >= 0 ? args[at + 1] : undefined;
+};
+const out = value("--out") ?? "turn-bench.json";
+const [dir, ...folders] = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--out");
 if (!dir || !folders.length) {
-  console.error("node scripts/turn-bench.ts <models folder> <recordings folder>...");
+  console.error(
+    "node scripts/turn-bench.ts <models folder> <recordings folder>... [--current] [--out <file>]",
+  );
   process.exit(1);
 }
 const at = { dir };
@@ -49,7 +61,7 @@ const quick = moonshine();
 const sure = parakeet();
 const ending = smartTurn();
 
-type Clip = { id: string; kind: string; text: string; pcm: Float32Array };
+type Clip = { id: string; kind: string; text: string; pcm: Float32Array; voice: string };
 function wav(file: string): Float32Array {
   const b = readFileSync(file);
   const d = b.indexOf("data") + 8;
@@ -63,7 +75,13 @@ for (const folder of folders) {
     const { clips: listed } = JSON.parse(readFileSync(set, "utf8")) as {
       clips: { id: string; kind: string; text: string }[];
     };
-    for (const c of listed) clips.push({ ...c, pcm: wav(path.join(folder, `${c.id}.wav`)) });
+    // Said over a reply, not a turn of its own: `pnpm eval` hears those apart.
+    for (const c of listed.filter((c) => c.kind !== "over-reply"))
+      clips.push({
+        ...c,
+        pcm: wav(path.join(folder, `${c.id}.wav`)),
+        voice: path.basename(folder),
+      });
   } else
     for (const f of readdirSync(folder)
       .filter((f) => f.endsWith(".wav"))
@@ -74,6 +92,7 @@ for (const folder of folders) {
         kind: "recorded",
         text: existsSync(txt) ? readFileSync(txt, "utf8").trim() : "",
         pcm: wav(path.join(folder, f)),
+        voice: path.basename(folder),
       });
     }
 }
@@ -114,6 +133,8 @@ async function timed<T>(key: string, run: () => Promise<T>): Promise<{ value: T;
 }
 
 type Method = {
+  /** The rule the conversation has now: the one `pnpm eval` replays. */
+  current?: boolean;
   name: string;
   askMs: number | null;
   midMs?: number;
@@ -291,8 +312,9 @@ const methods: Method[] = [
     hearsFirst: true,
     hearsWithAsk: true,
     notOnEmpty: true,
+    current: true,
   },
-];
+].filter((m: Method) => !flag("--current") || m.current === true);
 const rows: Record<string, unknown>[] = [];
 for (const clip of clips) {
   const s = shape(clip.pcm);
@@ -303,6 +325,7 @@ for (const clip of clips) {
     const cut = r.closedAt < s.end - 50;
     rows.push({
       id: clip.id,
+      voice: clip.voice,
       kind: clip.kind,
       text: clip.text,
       method: m.name,
@@ -316,7 +339,7 @@ for (const clip of clips) {
   process.stderr.write(".");
 }
 process.stderr.write("\n");
-writeFileSync("turn-bench.json", JSON.stringify(rows, null, 1));
+writeFileSync(out, JSON.stringify(rows, null, 1));
 
 const pct = (xs: number[], p: number) => {
   const s = [...xs].sort((a, b) => a - b);

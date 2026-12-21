@@ -1,0 +1,207 @@
+{
+  "voice": "lily",
+  "elevenlabs": "pFZP5JQG7iQjIQuC4Bku",
+  "model": "eleven_multilingual_v2",
+  "clips": [
+    {
+      "id": "w01",
+      "kind": "whole",
+      "text": "Yes."
+    },
+    {
+      "id": "w02",
+      "kind": "whole",
+      "text": "No."
+    },
+    {
+      "id": "w03",
+      "kind": "whole",
+      "text": "Okay."
+    },
+    {
+      "id": "w04",
+      "kind": "whole",
+      "text": "Stop."
+    },
+    {
+      "id": "w05",
+      "kind": "whole",
+      "text": "Wait."
+    },
+    {
+      "id": "w06",
+      "kind": "whole",
+      "text": "Yes, go ahead."
+    },
+    {
+      "id": "w07",
+      "kind": "whole",
+      "text": "No, not that one."
+    },
+    {
+      "id": "w08",
+      "kind": "whole",
+      "text": "Dark mode."
+    },
+    {
+      "id": "w09",
+      "kind": "whole",
+      "text": "Light mode."
+    },
+    {
+      "id": "w10",
+      "kind": "whole",
+      "text": "Zoom in."
+    },
+    {
+      "id": "w11",
+      "kind": "whole",
+      "text": "Zoom out."
+    },
+    {
+      "id": "w12",
+      "kind": "whole",
+      "text": "Show the whole map."
+    },
+    {
+      "id": "w13",
+      "kind": "whole",
+      "text": "Collapse all."
+    },
+    {
+      "id": "w14",
+      "kind": "whole",
+      "text": "Expand all."
+    },
+    {
+      "id": "w15",
+      "kind": "whole",
+      "text": "Go to waitlist email."
+    },
+    {
+      "id": "w16",
+      "kind": "whole",
+      "text": "Go to direct outreach."
+    },
+    {
+      "id": "w17",
+      "kind": "whole",
+      "text": "Go to launch page and blog."
+    },
+    {
+      "id": "w18",
+      "kind": "whole",
+      "text": "Tell me more about waitlist email."
+    },
+    {
+      "id": "w19",
+      "kind": "whole",
+      "text": "Plan out the actions for waitlist email."
+    },
+    {
+      "id": "w20",
+      "kind": "whole",
+      "text": "What are the risks here?"
+    },
+    {
+      "id": "w21",
+      "kind": "whole",
+      "text": "Can you summarize the risks for me?"
+    },
+    {
+      "id": "w22",
+      "kind": "whole",
+      "text": "What about engineering, tell me more about that."
+    },
+    {
+      "id": "w23",
+      "kind": "whole",
+      "text": "Yes, I meant the engineering box."
+    },
+    {
+      "id": "w24",
+      "kind": "whole",
+      "text": "I was asking about launch page and blog."
+    },
+    {
+      "id": "w25",
+      "kind": "whole",
+      "text": "Explore direct outreach a bit more."
+    },
+    {
+      "id": "w26",
+      "kind": "whole",
+      "text": "Mark write the launch email done."
+    },
+    {
+      "id": "w27",
+      "kind": "whole",
+      "text": "Mark draft the blog post as in progress."
+    },
+    {
+      "id": "w28",
+      "kind": "whole",
+      "text": "Make load test at twice the sign-ups high priority."
+    },
+    {
+      "id": "w29",
+      "kind": "whole",
+      "text": "Color the channels box blue."
+    },
+    {
+      "id": "w30",
+      "kind": "whole",
+      "text": "Make the timeline yellow."
+    },
+    {
+      "id": "w31",
+      "kind": "whole",
+      "text": "Fold the risks branch."
+    },
+    {
+      "id": "w32",
+      "kind": "whole",
+      "text": "Add a box called Partners under channels."
+    },
+    {
+      "id": "w33",
+      "kind": "whole",
+      "text": "Rename communities to community groups."
+    },
+    {
+      "id": "w34",
+      "kind": "whole",
+      "text": "Which tasks are blocked right now?"
+    },
+    {
+      "id": "w35",
+      "kind": "whole",
+      "text": "Who owns the launch page?"
+    },
+    {
+      "id": "w36",
+      "kind": "whole",
+      "text": "What should we do about low activation?"
+    },
+    {
+      "id": "w37",
+      "kind": "whole",
+      "text": "Break stability under load into smaller ideas."
+    },
+    {
+      "id": "w38",
+      "kind": "whole",
+      "text": "Fact check the goal section."
+    },
+    {
+      "id": "w39",
+      "kind": "whole",
+      "text": "Start a new map for the hiring plan."
+    },
+    {
+      "id": "w40",
+      "kind": "whole",
+      "text": "That's enough, thanks."
+    }
+  ]
+}

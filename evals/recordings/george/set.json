@@ -1,0 +1,639 @@
+{
+  "voice": "george",
+  "elevenlabs": "JBFqnCBsd6RMkjVDRZzb",
+  "model": "eleven_multilingual_v2",
+  "clips": [
+    {
+      "id": "b01",
+      "kind": "over-reply",
+      "text": "Mm-hmm.",
+      "stops": false
+    },
+    {
+      "id": "b02",
+      "kind": "over-reply",
+      "text": "Uh-huh.",
+      "stops": false
+    },
+    {
+      "id": "b03",
+      "kind": "over-reply",
+      "text": "Yeah.",
+      "stops": false
+    },
+    {
+      "id": "b04",
+      "kind": "over-reply",
+      "text": "Right.",
+      "stops": false
+    },
+    {
+      "id": "b05",
+      "kind": "over-reply",
+      "text": "Okay.",
+      "stops": false
+    },
+    {
+      "id": "b06",
+      "kind": "over-reply",
+      "text": "Yeah, yeah.",
+      "stops": false
+    },
+    {
+      "id": "b07",
+      "kind": "over-reply",
+      "text": "Exactly.",
+      "stops": false
+    },
+    {
+      "id": "b08",
+      "kind": "over-reply",
+      "text": "I see.",
+      "stops": false
+    },
+    {
+      "id": "b09",
+      "kind": "over-reply",
+      "text": "Oh, I see.",
+      "stops": false
+    },
+    {
+      "id": "b10",
+      "kind": "over-reply",
+      "text": "Sounds good.",
+      "stops": false
+    },
+    {
+      "id": "b11",
+      "kind": "over-reply",
+      "text": "That's true.",
+      "stops": false
+    },
+    {
+      "id": "b12",
+      "kind": "over-reply",
+      "text": "Fair enough.",
+      "stops": false
+    },
+    {
+      "id": "b13",
+      "kind": "over-reply",
+      "text": "Of course.",
+      "stops": false
+    },
+    {
+      "id": "b14",
+      "kind": "over-reply",
+      "text": "I know.",
+      "stops": false
+    },
+    {
+      "id": "b15",
+      "kind": "over-reply",
+      "text": "Makes sense.",
+      "stops": false
+    },
+    {
+      "id": "b16",
+      "kind": "over-reply",
+      "text": "Got it.",
+      "stops": false
+    },
+    {
+      "id": "b17",
+      "kind": "over-reply",
+      "text": "Go on.",
+      "stops": false
+    },
+    {
+      "id": "b18",
+      "kind": "over-reply",
+      "text": "S\u00ed, claro.",
+      "stops": false
+    },
+    {
+      "id": "b19",
+      "kind": "over-reply",
+      "text": "Oui, d'accord.",
+      "stops": false
+    },
+    {
+      "id": "b20",
+      "kind": "over-reply",
+      "text": "Ja, genau.",
+      "stops": false
+    },
+    {
+      "id": "b21",
+      "kind": "over-reply",
+      "text": "Va bene.",
+      "stops": false
+    },
+    {
+      "id": "b22",
+      "kind": "over-reply",
+      "text": "T\u00e1 bom.",
+      "stops": false
+    },
+    {
+      "id": "b23",
+      "kind": "over-reply",
+      "text": "Wait.",
+      "stops": true
+    },
+    {
+      "id": "b24",
+      "kind": "over-reply",
+      "text": "Stop.",
+      "stops": true
+    },
+    {
+      "id": "b25",
+      "kind": "over-reply",
+      "text": "No, no.",
+      "stops": true
+    },
+    {
+      "id": "b26",
+      "kind": "over-reply",
+      "text": "Hold on, go back.",
+      "stops": true
+    },
+    {
+      "id": "b27",
+      "kind": "over-reply",
+      "text": "What about engineering?",
+      "stops": true
+    },
+    {
+      "id": "b28",
+      "kind": "over-reply",
+      "text": "Skip that part.",
+      "stops": true
+    },
+    {
+      "id": "b29",
+      "kind": "over-reply",
+      "text": "That's enough.",
+      "stops": true
+    },
+    {
+      "id": "b30",
+      "kind": "over-reply",
+      "text": "Actually, show me the risks.",
+      "stops": true
+    },
+    {
+      "id": "b31",
+      "kind": "over-reply",
+      "text": "Can you say that again?",
+      "stops": true
+    },
+    {
+      "id": "b32",
+      "kind": "over-reply",
+      "text": "Yeah, but what about pricing?",
+      "stops": true
+    },
+    {
+      "id": "p01",
+      "kind": "listed",
+      "text": "Tell me more about \u2026 the waitlist email.",
+      "pauseMs": 1500
+    },
+    {
+      "id": "p02",
+      "kind": "listed",
+      "text": "Plan out the actions for \u2026 waitlist email.",
+      "pauseMs": 1200
+    },
+    {
+      "id": "p03",
+      "kind": "listed",
+      "text": "What should we do about \u2026 low activation?",
+      "pauseMs": 1800
+    },
+    {
+      "id": "p04",
+      "kind": "listed",
+      "text": "Add a box under the \u2026 channels branch.",
+      "pauseMs": 1400
+    },
+    {
+      "id": "p05",
+      "kind": "listed",
+      "text": "Mark draft the blog post as \u2026 in progress.",
+      "pauseMs": 1600
+    },
+    {
+      "id": "p06",
+      "kind": "listed",
+      "text": "Start a new map for \u2026 the hiring plan.",
+      "pauseMs": 1300
+    },
+    {
+      "id": "p07",
+      "kind": "listed",
+      "text": "Break stability under load into \u2026 smaller ideas.",
+      "pauseMs": 1500
+    },
+    {
+      "id": "p08",
+      "kind": "listed",
+      "text": "Go to launch page and \u2026 blog.",
+      "pauseMs": 1200
+    },
+    {
+      "id": "p09",
+      "kind": "listed",
+      "text": "I was asking about \u2026 launch page and blog.",
+      "pauseMs": 2000
+    },
+    {
+      "id": "p10",
+      "kind": "listed",
+      "text": "Make it yellow and \u2026 fold the risks branch.",
+      "pauseMs": 1400
+    },
+    {
+      "id": "p11",
+      "kind": "unlisted",
+      "text": "Can you summarize \u2026 the risks for me?",
+      "pauseMs": 1500
+    },
+    {
+      "id": "p12",
+      "kind": "unlisted",
+      "text": "Mark write the launch email \u2026 as done.",
+      "pauseMs": 1300
+    },
+    {
+      "id": "p13",
+      "kind": "unlisted",
+      "text": "Color the channels box \u2026 blue.",
+      "pauseMs": 1600
+    },
+    {
+      "id": "p14",
+      "kind": "unlisted",
+      "text": "Which tasks \u2026 are blocked right now?",
+      "pauseMs": 1400
+    },
+    {
+      "id": "p15",
+      "kind": "unlisted",
+      "text": "Rename communities \u2026 to community groups.",
+      "pauseMs": 1500
+    },
+    {
+      "id": "p16",
+      "kind": "unlisted",
+      "text": "Make load test \u2026 high priority.",
+      "pauseMs": 1800
+    },
+    {
+      "id": "p17",
+      "kind": "unlisted",
+      "text": "Who owns \u2026 the launch page?",
+      "pauseMs": 1200
+    },
+    {
+      "id": "p18",
+      "kind": "unlisted",
+      "text": "Explore direct outreach \u2026 a bit more.",
+      "pauseMs": 1500
+    },
+    {
+      "id": "p19",
+      "kind": "unlisted",
+      "text": "Fact check \u2026 the goal section.",
+      "pauseMs": 1300
+    },
+    {
+      "id": "p20",
+      "kind": "unlisted",
+      "text": "Plan out \u2026 the actions for waitlist email.",
+      "pauseMs": 1700
+    },
+    {
+      "id": "p21",
+      "kind": "unlisted",
+      "text": "Add a box called \u2026 Partners under channels.",
+      "pauseMs": 1600
+    },
+    {
+      "id": "p22",
+      "kind": "unlisted",
+      "text": "Yes, I meant \u2026 the engineering box.",
+      "pauseMs": 1400
+    },
+    {
+      "id": "p23",
+      "kind": "unlisted",
+      "text": "Can you \u2026 expand all?",
+      "pauseMs": 1500
+    },
+    {
+      "id": "p24",
+      "kind": "unlisted",
+      "text": "Show me \u2026 the whole map.",
+      "pauseMs": 1200
+    },
+    {
+      "id": "p25",
+      "kind": "unlisted",
+      "text": "Make the timeline \u2026 yellow.",
+      "pauseMs": 1600
+    },
+    {
+      "id": "p26",
+      "kind": "filler",
+      "text": "Go to, um, \u2026 direct outreach.",
+      "pauseMs": 1500
+    },
+    {
+      "id": "p27",
+      "kind": "filler",
+      "text": "Add a box called, uh, \u2026 Partners.",
+      "pauseMs": 1400
+    },
+    {
+      "id": "p28",
+      "kind": "filler",
+      "text": "Tell me, hmm, \u2026 what the risks are.",
+      "pauseMs": 1600
+    },
+    {
+      "id": "p29",
+      "kind": "filler",
+      "text": "Mark, um, \u2026 the blog post as done.",
+      "pauseMs": 1300
+    },
+    {
+      "id": "p30",
+      "kind": "filler",
+      "text": "So, uh, \u2026 what about engineering?",
+      "pauseMs": 1800
+    },
+    {
+      "id": "p31",
+      "kind": "filler",
+      "text": "Can you, um, \u2026 collapse all?",
+      "pauseMs": 1500
+    },
+    {
+      "id": "p32",
+      "kind": "filler",
+      "text": "Rename, uh, \u2026 communities to community groups.",
+      "pauseMs": 1200
+    },
+    {
+      "id": "p33",
+      "kind": "filler",
+      "text": "Which, um, \u2026 which tasks are blocked?",
+      "pauseMs": 1600
+    },
+    {
+      "id": "p34",
+      "kind": "after-whole",
+      "text": "Make the timeline yellow. \u2026 And the risks box red.",
+      "pauseMs": 1300
+    },
+    {
+      "id": "p35",
+      "kind": "after-whole",
+      "text": "Zoom in. \u2026 On the channels branch.",
+      "pauseMs": 1200
+    },
+    {
+      "id": "p36",
+      "kind": "after-whole",
+      "text": "Go to direct outreach. \u2026 Actually, waitlist email.",
+      "pauseMs": 1500
+    },
+    {
+      "id": "p37",
+      "kind": "after-whole",
+      "text": "What are the risks here? \u2026 For the launch, I mean.",
+      "pauseMs": 1400
+    },
+    {
+      "id": "p38",
+      "kind": "after-whole",
+      "text": "Collapse all. \u2026 Except engineering.",
+      "pauseMs": 1300
+    },
+    {
+      "id": "p39",
+      "kind": "after-whole",
+      "text": "Mark it done. \u2026 And tell me what's next.",
+      "pauseMs": 1500
+    },
+    {
+      "id": "p40",
+      "kind": "after-whole",
+      "text": "Who owns the launch page? \u2026 And the blog?",
+      "pauseMs": 1200
+    },
+    {
+      "id": "w01",
+      "kind": "whole",
+      "text": "Yes."
+    },
+    {
+      "id": "w02",
+      "kind": "whole",
+      "text": "No."
+    },
+    {
+      "id": "w03",
+      "kind": "whole",
+      "text": "Okay."
+    },
+    {
+      "id": "w04",
+      "kind": "whole",
+      "text": "Stop."
+    },
+    {
+      "id": "w05",
+      "kind": "whole",
+      "text": "Wait."
+    },
+    {
+      "id": "w06",
+      "kind": "whole",
+      "text": "Yes, go ahead."
+    },
+    {
+      "id": "w07",
+      "kind": "whole",
+      "text": "No, not that one."
+    },
+    {
+      "id": "w08",
+      "kind": "whole",
+      "text": "Dark mode."
+    },
+    {
+      "id": "w09",
+      "kind": "whole",
+      "text": "Light mode."
+    },
+    {
+      "id": "w10",
+      "kind": "whole",
+      "text": "Zoom in."
+    },
+    {
+      "id": "w11",
+      "kind": "whole",
+      "text": "Zoom out."
+    },
+    {
+      "id": "w12",
+      "kind": "whole",
+      "text": "Show the whole map."
+    },
+    {
+      "id": "w13",
+      "kind": "whole",
+      "text": "Collapse all."
+    },
+    {
+      "id": "w14",
+      "kind": "whole",
+      "text": "Expand all."
+    },
+    {
+      "id": "w15",
+      "kind": "whole",
+      "text": "Go to waitlist email."
+    },
+    {
+      "id": "w16",
+      "kind": "whole",
+      "text": "Go to direct outreach."
+    },
+    {
+      "id": "w17",
+      "kind": "whole",
+      "text": "Go to launch page and blog."
+    },
+    {
+      "id": "w18",
+      "kind": "whole",
+      "text": "Tell me more about waitlist email."
+    },
+    {
+      "id": "w19",
+      "kind": "whole",
+      "text": "Plan out the actions for waitlist email."
+    },
+    {
+      "id": "w20",
+      "kind": "whole",
+      "text": "What are the risks here?"
+    },
+    {
+      "id": "w21",
+      "kind": "whole",
+      "text": "Can you summarize the risks for me?"
+    },
+    {
+      "id": "w22",
+      "kind": "whole",
+      "text": "What about engineering, tell me more about that."
+    },
+    {
+      "id": "w23",
+      "kind": "whole",
+      "text": "Yes, I meant the engineering box."
+    },
+    {
+      "id": "w24",
+      "kind": "whole",
+      "text": "I was asking about launch page and blog."
+    },
+    {
+      "id": "w25",
+      "kind": "whole",
+      "text": "Explore direct outreach a bit more."
+    },
+    {
+      "id": "w26",
+      "kind": "whole",
+      "text": "Mark write the launch email done."
+    },
+    {
+      "id": "w27",
+      "kind": "whole",
+      "text": "Mark draft the blog post as in progress."
+    },
+    {
+      "id": "w28",
+      "kind": "whole",
+      "text": "Make load test at twice the sign-ups high priority."
+    },
+    {
+      "id": "w29",
+      "kind": "whole",
+      "text": "Color the channels box blue."
+    },
+    {
+      "id": "w30",
+      "kind": "whole",
+      "text": "Make the timeline yellow."
+    },
+    {
+      "id": "w31",
+      "kind": "whole",
+      "text": "Fold the risks branch."
+    },
+    {
+      "id": "w32",
+      "kind": "whole",
+      "text": "Add a box called Partners under channels."
+    },
+    {
+      "id": "w33",
+      "kind": "whole",
+      "text": "Rename communities to community groups."
+    },
+    {
+      "id": "w34",
+      "kind": "whole",
+      "text": "Which tasks are blocked right now?"
+    },
+    {
+      "id": "w35",
+      "kind": "whole",
+      "text": "Who owns the launch page?"
+    },
+    {
+      "id": "w36",
+      "kind": "whole",
+      "text": "What should we do about low activation?"
+    },
+    {
+      "id": "w37",
+      "kind": "whole",
+      "text": "Break stability under load into smaller ideas."
+    },
+    {
+      "id": "w38",
+      "kind": "whole",
+      "text": "Fact check the goal section."
+    },
+    {
+      "id": "w39",
+      "kind": "whole",
+      "text": "Start a new map for the hiring plan."
+    },
+    {
+      "id": "w40",
+      "kind": "whole",
+      "text": "That's enough, thanks."
+    }
+  ]
+}

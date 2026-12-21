@@ -5,12 +5,31 @@ pnpm install
 pnpm test          # builds, type-checks, and runs the rules, the engine and the server
 pnpm test:browser  # conversations in headless Chromium with a fake microphone
 pnpm test:e2e      # builds the package and talks to its console
+pnpm eval          # recorded speech through the turn-taking, beside the baseline (local)
 ```
 
 The first browser test run needs Playwright's Chromium: `npx playwright install chromium`.
 The testing kit's own tests on the real models run where Moonshine and Silero are already in
 the models folder (`VOICE_DIR`, or the shared one); without them they are skipped, as in CI.
 `test/fixtures/speech` was made with `voice wavs` from `test/fixtures/lines.txt`.
+
+## Evals
+
+Before and after changing a model, its pinned hash, or a turn-taking rule, run `pnpm eval`. It
+plays the recordings in `evals/recordings` through the rule the conversation has now, with the
+real models (`VOICE_DIR`, or the shared folder), and prints each number beside
+`evals/baseline.json`:
+
+- how soon a turn ends after the last word, and how often it is waited on over 2 s;
+- how many lines with a pause mid-thought are cut off at the pause, by where the pause falls;
+- which phrases said over a reply stop it ("wait, go back") or wrongly do ("mm-hm", "I see").
+
+`pnpm eval --save` keeps the numbers as the new baseline: do it in the change that moves them,
+and say why in its description. The recordings are ElevenLabs' stock voices (Sarah, George,
+Charlie, Lily), made with `voice wavs`; each folder's `set.json` says what each clip is and
+what should happen. A new rule for the conversation is mirrored in `scripts/turn-bench.ts`,
+marked `current`, as that replay is what `pnpm eval` runs. For how quickly it answers end to end,
+with an agent, see `scripts/latency` (it needs Ollama).
 
 The public interface rarely changes: give a function an options object rather than another
 argument, add an option rather than change one, and `set…(value)` rather than a toggle.
