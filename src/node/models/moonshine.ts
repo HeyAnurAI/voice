@@ -3,6 +3,7 @@ import { rm } from "node:fs/promises";
 import { fetchTo, has } from "../fetch-to.ts";
 import { loadHearer, type Hearer } from "./moonshine-model.ts";
 import type { HearingPart } from "../parts.ts";
+import { RATE } from "../../audio.ts";
 
 /** Moonshine base, 8-bit: its two models and its tokenizer. */
 /** Moonshine's files at one revision, each checked against what its makers published there. */
@@ -68,7 +69,7 @@ export function moonshine(options: { runtime?: string } = {}): HearingPart {
       loaded ??= loadHearer(at(dir), onnx);
       await (
         await loaded
-      )(new Float32Array(16_000));
+      )(new Float32Array(RATE));
     },
     hear: async (pcm, { dir, soFar }) => {
       loaded ??= loadHearer(at(dir), onnx);
@@ -84,7 +85,7 @@ export function moonshine(options: { runtime?: string } = {}): HearingPart {
  * The stretch of sound with speech in it, a little quiet kept at each end: from
  * the first to the last 20 ms that is well above the quietest the recording gets.
  */
-export function spoken(pcm: Float32Array, rate = 16_000, keep = 0.35): Float32Array {
+export function spoken(pcm: Float32Array, rate = RATE, keep = 0.35): Float32Array {
   const frame = Math.floor(rate / 50);
   const levels: number[] = [];
   for (let at = 0; at + frame <= pcm.length; at += frame) {

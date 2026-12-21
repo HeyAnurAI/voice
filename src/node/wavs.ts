@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { SpeakingPart } from "./parts.ts";
 import { defaultVoiceDir } from "./engine.ts";
+import { RATE } from "../audio.ts";
 
 /** Who says the lines: one of the engine's speaking parts, or an ElevenLabs voice. */
 export type WavVoice =
@@ -42,7 +43,7 @@ export async function makeWavs({
   for (const line of lines) {
     const pieces = line.split(/\s*(?:…|\.\.\.)\s*/);
     let pcm: Int16Array<ArrayBufferLike> = new Int16Array(0);
-    let rate = 16_000;
+    let rate = RATE;
     for (let i = 0; i < pieces.length; i++) {
       const text = pieces[i]?.trim() ?? "";
       if (text) {
@@ -96,7 +97,7 @@ async function sayer(by: WavVoice): Promise<Say> {
       if (!res.ok)
         throw new Error(`ElevenLabs answered ${String(res.status)}: ${await res.text()}`);
       const bytes = new Uint8Array(await res.arrayBuffer());
-      return { pcm: new Int16Array(bytes.buffer, 0, Math.floor(bytes.length / 2)), rate: 16_000 };
+      return { pcm: new Int16Array(bytes.buffer, 0, Math.floor(bytes.length / 2)), rate: RATE };
     };
   }
   const { part, voice } = by;
@@ -106,7 +107,7 @@ async function sayer(by: WavVoice): Promise<Say> {
     const pieces: Uint8Array[] = [];
     await part.speak(text, { dir, piece: (wav) => pieces.push(wav), ...(voice ? { voice } : {}) });
     let pcm: Int16Array<ArrayBufferLike> = new Int16Array(0);
-    let rate = 16_000;
+    let rate = RATE;
     for (const wav of pieces) {
       const read = readWav(wav);
       rate = read.rate;
@@ -119,7 +120,7 @@ async function sayer(by: WavVoice): Promise<Say> {
 /** A WAV's sound as 16-bit, one channel (the first, where there are more). */
 export function readWav(wav: Uint8Array): Said {
   const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
-  let rate = 16_000;
+  let rate = RATE;
   let channels = 1;
   let bits = 16;
   let float = false;

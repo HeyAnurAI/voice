@@ -4,6 +4,7 @@ import path from "node:path";
 import type * as Ort from "onnxruntime-node";
 import { fetchTo, has } from "../fetch-to.ts";
 import type { DetectingPart, Listener } from "../parts.ts";
+import { FRAME, RATE } from "../../audio.ts";
 
 /** Silero VAD: whether sound is a person's voice (speech.ts). */
 export const SPEECH_FILE = "model.onnx";
@@ -11,9 +12,7 @@ export const SPEECH_FROM =
   "https://huggingface.co/onnx-community/silero-vad/resolve/e71cae966052b992a7eca6b17738916ce0eca4ec/onnx/";
 export const SPEECH_SHA256 = "a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808";
 
-const RATE = 16_000;
-/** Silero hears 32 ms at a time, with the 4 ms before it. */
-const FRAME = 512;
+/** Silero hears 32 ms at a time (`FRAME`), with the 4 ms before it. */
 const BEFORE = 64;
 
 /**

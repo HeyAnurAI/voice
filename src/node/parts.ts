@@ -20,6 +20,7 @@ export type ReadyContext = PartContext & {
 type Ready = (context: ReadyContext) => Promise<void>;
 
 import type { VoiceInfo } from "../catalog.ts";
+import { VOICED } from "../audio.ts";
 
 export type { VoiceInfo };
 
@@ -61,9 +62,6 @@ export type SpeakingPart = PartDetails & {
   /** The text as speech, given to `context.piece` as it is made. */
   speak: (text: string, context: SpeakContext) => Promise<void>;
 };
-
-/** How sure a detector must be that a frame is a voice. */
-export const VOICED = 0.5;
 
 /** Enough voice to be a word: about an eighth of a second of it. "Yes" and "stop" pass. */
 export const hasSpeech = (sure: readonly number[]) => sure.filter((p) => p >= VOICED).length >= 4;

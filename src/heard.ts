@@ -1,9 +1,10 @@
+import { VOICED } from "./audio.ts";
+
 /**
  * What the voice detector has said of the open microphone, kept by when each
  * 32 ms was captured, not when its answer came: answers come late while words
  * are being heard, and a late "voice" must not pass for a voice now.
  */
-const VOICED = 0.5;
 /** Without an answer for this long, the detector isn't answering: loudness decides. */
 const ANSWERING_MS = 600;
 

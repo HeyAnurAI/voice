@@ -1,4 +1,4 @@
-import type { ReplyEvent } from "./conversation.ts";
+import type { ReplyEvent } from "./types.ts";
 
 /**
  * A reply made from events as they happen, for an agent that calls back rather than

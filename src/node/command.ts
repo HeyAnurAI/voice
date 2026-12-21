@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import type { Agent, ReplyEvent } from "../conversation.ts";
+import type { Agent, ReplyEvent } from "../types.ts";
 
 /** A run of a command, begun: `ask` gives it its input and streams what it prints. */
 export type CommandRun = {

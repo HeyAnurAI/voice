@@ -3,7 +3,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Agent } from "../conversation.ts";
+import type { Agent } from "../types.ts";
 import { VoiceEngine } from "./engine.ts";
 import type { HearingPart, SpeakingPart } from "./parts.ts";
 import { serve, type VoiceServer } from "./server.ts";

@@ -10,7 +10,8 @@
  * await call.stop();
  * ```
  */
-import { Conversation, type ConversationEvent, type ConversationOptions } from "./conversation.ts";
+import { Conversation } from "./conversation.ts";
+import type { ConversationEvent, ConversationOptions } from "./types.ts";
 import type { LocalCommand } from "./local.ts";
 import type { TurnNumbers } from "./timing.ts";
 

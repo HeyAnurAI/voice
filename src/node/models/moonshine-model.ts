@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { Tokenizer } from "@huggingface/tokenizers";
 import type * as Ort from "onnxruntime-node";
+import { RATE } from "../../audio.ts";
 
 /** What was said, from sound at 16 kHz, one channel. */
 export type Hearer = ((pcm: Float32Array) => Promise<string>) & { release: () => Promise<void> };
@@ -47,7 +48,7 @@ export async function loadHearer(dir: string, onnx: string): Promise<Hearer> {
     let past: Record<string, Ort.Tensor> = Object.fromEntries(pasts.map((n) => [n, empty(n)]));
     const ids: number[] = [START];
     // About six word-pieces a second is as fast as anyone speaks: past that, it is making words up.
-    const most = Math.ceil((pcm.length / 16_000) * 6.5) + 4;
+    const most = Math.ceil((pcm.length / RATE) * 6.5) + 4;
     for (let step = 0; step < most; step++) {
       const out = await dec.run({
         ...past,

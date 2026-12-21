@@ -1,5 +1,5 @@
 import type { EngineStatus, Models, Role, VoiceInfo } from "./catalog.ts";
-import type { Agent, Engine, ReplyEvent } from "./conversation.ts";
+import type { Agent, Engine, ReplyEvent } from "./types.ts";
 
 /** The engine's calls by name (`engineCalls` in @heyanurai/voice/node), each with its arguments and answer. */
 export type EngineCall = <K extends keyof EngineWire>(

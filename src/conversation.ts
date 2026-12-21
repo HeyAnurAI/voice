@@ -8,10 +8,10 @@
  * while it is still written, and an interruption that must be loud enough and have
  * words of its own.
  */
-import { localCommand, type LocalCommand } from "./local.ts";
+import { localCommand } from "./local.ts";
 import { FILLERS, faster, fillerShown, fillerSpeed, nextFiller } from "./fillers.ts";
 import { Heard } from "./heard.ts";
-import { TurnTiming, type TurnNumbers } from "./timing.ts";
+import { TurnTiming } from "./timing.ts";
 import {
   closing,
   firstClause,
@@ -26,59 +26,31 @@ import {
   words,
 } from "./text.ts";
 import { replyOf } from "./answer.ts";
-import { MID_MS, SURE, turnWait } from "./turn-end.ts";
-
-export type Phase = "listening" | "working" | "speaking";
-
-/** One turn of the conversation, as a transcript shows it. */
-export type Message = {
-  id: number;
-  role: "user" | "agent";
-  /** What was said: the agent's grows as its reply is written. */
-  text: string;
-  /** How much of `text` has been said aloud; all of it for the person's. */
-  settled: number;
-  /** Over: nothing more will be added. */
-  done: boolean;
-  /** When it began, in milliseconds since 1970. */
-  at: number;
-  /** The person talked over it, or stopped it, before it was all said. */
-  interrupted?: boolean;
-  /** For the agent's: from the person going quiet to the reply's first sound. */
-  ms?: number;
-  /** The agent couldn't answer, and this says why. */
-  error?: boolean;
-};
-
-/** Something that happened, for an events log: what, and when (milliseconds since 1970). */
-export type ConversationEvent =
-  /** The conversation began, or ended: how long it was, and how many replies it said. */
-  | { kind: "started"; at: number }
-  | { kind: "ended"; ms: number; turns: number; at: number }
-  /**
-   * A line, as it is acted on. `command` when it was said to the conversation itself ("never
-   * mind", "goodbye"), which is never asked of the agent.
-   */
-  | { kind: "heard"; text: string; command?: LocalCommand; at: number }
-  | { kind: "asked"; at: number }
-  | { kind: "step"; text: string; at: number }
-  /** The agent's first words, `ms` after it was asked. */
-  | { kind: "words"; ms: number; at: number }
-  /** A sentence starting to be said. */
-  | { kind: "speaking"; text: string; at: number }
-  | { kind: "interrupted"; at: number }
-  | { kind: "stopped"; at: number }
-  /** Nothing is being worked on any more: the answer ended, or was stopped. */
-  | { kind: "idle"; at: number }
-  /** A turn's hearing: how long it took, for how much sound. */
-  | { kind: "hearing"; ms: number; audioMs: number; at: number }
-  /** A turn, from the person going quiet to the reply's first sound, and its parts. */
-  | ({ kind: "turn"; at: number } & TurnNumbers)
-  /** The agent couldn't answer: why. What it said is said, and kept as an error message. */
-  | { kind: "error"; message: string; at: number };
-
-/** A microphone or speaker the page may use. */
-export type AudioDevice = { id: string; label: string };
+import {
+  ASK_MS,
+  BEFORE_MS,
+  BEGUN_MS,
+  CAPTION_MS,
+  DROPPED_MS,
+  MID_MS,
+  PAUSE_MS,
+  STILL_MS,
+  SURE,
+  TICK_MS,
+  VOICELESS_MS,
+  turnWait,
+} from "./turn-end.ts";
+import type {
+  Agent,
+  AudioDevice,
+  ConversationEvent,
+  ConversationOptions,
+  ConversationState,
+  Message,
+  ReplyEvent,
+  SpeakOptions,
+} from "./types.ts";
+import { FRAME, RATE } from "./audio.ts";
 
 /**
  * The page's microphones and speakers. Their names are blank until the page may use the
@@ -94,176 +66,12 @@ export async function audioDevices(): Promise<{
   return { microphones: of("audioinput"), speakers: of("audiooutput") };
 }
 
-export type ConversationState = {
-  on: boolean;
-  phase: Phase;
-  /** What the person said this turn, once the turn has ended. */
-  heard: string;
-  /** The line to show: their words as they come, what is being done, or the reply as it is said. */
-  caption: string;
-  /** How much of `caption` is settled (said, or heard for sure); the rest is still changing. */
-  settled: number;
-  /** What the turn is about, as the app names it (`setAbout`): a file, a box. */
-  about: string | null;
-  muted: boolean;
-  /** The microphone is open. Off while the conversation is on, nothing is heard until it is opened again (`setMic`). */
-  micOn: boolean;
-  /** Every turn so far, the person's and the agent's, the newest last. */
-  messages: readonly Message[];
-};
-
-/**
- * Where sound is heard and made: in this page, in another process, on a server
- * (`remoteEngine`). Sound goes as 16-bit PCM at 16 kHz, one channel; speech comes back
- * as audio the page can decode (a WAV). Each call takes an options object, so what is
- * added later is an option, never a new argument.
- */
-export type Engine = {
-  /** What was said; empty when nothing was. */
-  hear: (pcm: Int16Array, options: HearOptions) => Promise<string>;
-  /**
-   * How sure each 32 ms of the open microphone is a voice (0 to 1); null when that can't
-   * be told. Without it, loudness decides when someone is speaking.
-   */
-  listen?: (pcm: Int16Array, options: ListenOptions) => Promise<number[] | null>;
-  /** The text as speech; null when it can't be said. */
-  speak: (text: string, options: SpeakOptions) => Promise<ArrayBuffer | null>;
-  /**
-   * How sure it is (0 to 1) that the person has finished, by the sound of the open microphone
-   * given to `listen`; null when it can't tell. Without it, a pause's length decides when a
-   * turn is over.
-   */
-  finished?: (options: FinishedOptions) => Promise<number | null>;
-};
-
-export type HearOptions = {
-  /** The turn that is acted on, not a caption as it is said: hear it as surely as the engine can. */
-  turn?: boolean;
-};
-export type ListenOptions = {
-  /** The microphone was just opened: nothing heard before belongs with this. */
-  fresh?: boolean;
-};
-export type FinishedOptions = {
-  /** How much of the open microphone, to now, is the turn, in milliseconds. */
-  ms: number;
-};
-export type SpeakOptions = {
-  /** Which of the engine's voices, by name; its own first choice when left out. */
-  voice?: string;
-};
-
-/** What the agent does with a line, as it does it. */
-export type ReplyEvent =
-  /** Words of the reply, as they are written. */
-  | { kind: "text"; text: string }
-  /** A step it takes (a tool): words written before it are said now; `label` is shown while it works. */
-  | { kind: "step"; label?: string }
-  /** It is over. `text` is the whole reply, for an agent that streamed none of it. */
-  | { kind: "done"; text?: string }
-  /** It couldn't answer: why. That is said to the person, and ends the answer. */
-  | { kind: "error"; message: string };
-
-/** One turn of the conversation, as the agent is given it. */
-export type Turn = {
-  /**
-   * Aborts when the answer isn't wanted any more: the person stopped it ("never mind", `cancel`,
-   * `stop`), talked over it, or asked something else. Stop the work.
-   */
-  signal: AbortSignal;
-  /** The model the person picked for the agent, by its name; the agent's own default when left out. */
-  model?: string;
-  /** The effort the person picked ("low" … "max"); the agent's own default when left out. */
-  effort?: string;
-  /**
-   * The conversation so far, this line last: for an agent that keeps no memory of its own. An
-   * agent's message cut short (`interrupted`) was heard only up to `settled`.
-   */
-  messages: readonly Message[];
-  /** Which conversation this is: the same for all its turns, another for another's. */
-  conversationId: string;
-};
-
-/**
- * An answer: the whole of it, or a stream of its words (plain strings are its text), or
- * a stream of events. Said as it comes. A stream that the conversation stops reading
- * early (the person talked over the reply) means only that nothing more is listened to;
- * the work is stopped only through `Turn.signal`.
- */
-export type Answer =
-  | string
-  | Promise<string>
-  | AsyncIterable<ReplyEvent | string>
-  | Promise<AsyncIterable<ReplyEvent | string>>;
-
-/** What answers a line the person said. */
-export type Agent = (line: string, turn: Turn) => Answer;
-
-export type ConversationOptions = {
-  engine: Engine;
-  agent: Agent;
-  /**
-   * Lines the app answers itself, at once, without the agent (a command it runs): what to
-   * say back, or null to ask the agent.
-   */
-  shortcut?: (line: string) => string | null | Promise<string | null>;
-  /** The words heard, put right: names the app knows that hearing gets wrong (`namesFixed`). */
-  correct?: (heard: string) => string;
-  /** Each thing that happens: for an events log, analytics, or what the app does alongside. */
-  onEvent?: (event: ConversationEvent) => void;
-  /** When a turn is over, and whether the person can talk over a reply. */
-  turnTaking?: {
-    /** How long a pause ends a turn, in milliseconds; 800 by default. */
-    pauseMs?: number;
-    /** Whether talking over a reply stops it; true by default. */
-    interruptions?: boolean;
-    /**
-     * More of what people say while listening, in any language, beyond `BACKCHANNELS`: said over
-     * a reply, alone or together ("mm, I see"), it goes on.
-     */
-    backchannels?: readonly string[];
-  };
-  /**
-   * Whether what is said to the conversation itself works ("never mind", "say that again",
-   * "stop listening", "goodbye"); true by default. False where those words are content.
-   */
-  commands?: boolean;
-  /** Which microphone, by `AudioDevice.id`; the page's own when left out (`setMicrophone`). */
-  microphone?: string;
-  /** Which speaker, by `AudioDevice.id`, where the browser can choose; its own when left out (`setSpeaker`). */
-  speaker?: string;
-  /**
-   * What is said when an answer takes a moment, so the wait isn't silence: one of these,
-   * never the same twice running. False for none. Its own by default (`FILLERS`).
-   */
-  fillers?: readonly string[] | false;
-  /** Which of the engine's voices to speak in (`setVoice`); its own first choice when left out. */
-  voice?: string;
-  /** What people call the assistant, said around a command: "okay Anur, never mind". */
-  name?: string;
-  /** Start muted: replies are shown, not said (`setMuted`). */
-  muted?: boolean;
-  /**
-   * Where tap.worklet.js is served from, for a page whose rules allow only its own
-   * scripts. Left out, it is made in the page (a blob URL).
-   */
-  tapUrl?: string | URL;
-};
-
-/** How long without sound ends a turn: long enough for a breath, short enough to feel heard. */
-const PAUSE_MS = 800;
-/** How often the words so far are heard again, for the caption. */
-const CAPTION_MS = 450;
 /** How often, while a reply is said, the microphone is listened to for the person talking over it. */
 const OVER_MS = 500;
-/** How long the words heard must stay the same to end a turn, where the sound itself never drops. */
-const STILL_MS = 1300;
 /** How long the room has been quiet before word of a run is said. */
 const NEWS_QUIET_MS = 1500;
 /** How long with nothing said before the microphone is switched off. */
 const IDLE_OFF_MS = 300_000;
-/** Sound with nobody's voice in it for this long ends a turn, however loud it is. */
-const VOICELESS_MS = 700;
 /** How much of the recording is heard when checking whether the person is talking over a reply. */
 const OVER_TAIL_S = 4;
 /** The voice while the person may be talking over it, of its full loudness. */
@@ -272,11 +80,6 @@ const DUCKED = 0.3;
 const CHIME = 0.045;
 /** How long after a reply is talked over its rest is still said, if nothing real followed. */
 const RESUME_MS = 8000;
-/** How soon after the sound drops the engine is asked whether the turn sounds finished. */
-const ASK_MS = 80;
-/** How much of the microphone before the turn began goes with it when asking. */
-const BEFORE_MS = 1500;
-const TICK_MS = 40;
 
 export class Conversation {
   private state: ConversationState = {
@@ -553,7 +356,7 @@ export class Conversation {
   private async begin(): Promise<void> {
     const run = ++this.run;
     this.ctx = new AudioContext();
-    this.decodeCtx = new AudioContext({ sampleRate: 16_000 });
+    this.decodeCtx = new AudioContext({ sampleRate: RATE });
     this.analyser = this.ctx.createAnalyser();
     this.analyser.fftSize = 1024;
     this.out = this.ctx.createGain();
@@ -654,9 +457,9 @@ export class Conversation {
     this.asking = true;
     // At most two seconds of it: after a longer stall, the newest sound is what matters.
     const frames = this.waiting.splice(0).slice(-64);
-    const pcm = new Int16Array(frames.length * 512);
+    const pcm = new Int16Array(frames.length * FRAME);
     frames.forEach(({ sound }, n) => {
-      pcm.set(pcm16(sound), n * 512);
+      pcm.set(pcm16(sound), n * FRAME);
     });
     const fresh = this.fresh;
     this.fresh = false;
@@ -893,7 +696,7 @@ export class Conversation {
     if (loud) {
       this.loudFor += TICK_MS;
       this.lastLoud = now;
-      if (this.loudFor >= 120 && !this.spoke) {
+      if (this.loudFor >= BEGUN_MS && !this.spoke) {
         this.spoke = true;
         this.spokeAt = now;
       }
@@ -928,7 +731,7 @@ export class Conversation {
     // finished, as the turn may end as soon as it is heard. If they go on, it is dropped.
     const verdict = this.verdict?.at === this.lastLoud ? this.verdict.sure : undefined;
     const soundsFinished = verdict != null && verdict >= SURE;
-    if ((now - this.lastLoud > 250 || soundsFinished) && this.early?.at !== this.lastLoud) {
+    if ((now - this.lastLoud > DROPPED_MS || soundsFinished) && this.early?.at !== this.lastLoud) {
       const at = this.lastLoud;
       const turn = this.turn;
       const heard = this.hear(true);
@@ -977,7 +780,11 @@ export class Conversation {
       return;
     }
     // No captions once the sound has dropped: nothing new is being said, and they slow the turn's hearing.
-    if (!this.captioning && now - this.lastLoud < 250 && now - this.lastCaption > CAPTION_MS) {
+    if (
+      !this.captioning &&
+      now - this.lastLoud < DROPPED_MS &&
+      now - this.lastCaption > CAPTION_MS
+    ) {
       this.captioning = true;
       this.lastCaption = now;
       const turn = this.turn;
@@ -1584,13 +1391,13 @@ function pcm16(f: Float32Array): Int16Array {
 
 /** The microphone's sound as it comes, 32 ms at a time (tap.worklet.js), made in the page. */
 const TAP = `class VoiceTap extends AudioWorkletProcessor {
-  constructor() { super(); this.buf = new Float32Array(512); this.at = 0; }
+  constructor() { super(); this.buf = new Float32Array(${String(FRAME)}); this.at = 0; }
   process(inputs) {
     const ch = inputs[0]?.[0];
     if (!ch) return true;
     for (let i = 0; i < ch.length; i++) {
       this.buf[this.at++] = ch[i];
-      if (this.at === 512) { this.port.postMessage(this.buf.slice()); this.at = 0; }
+      if (this.at === ${String(FRAME)}) { this.port.postMessage(this.buf.slice()); this.at = 0; }
     }
     return true;
   }
