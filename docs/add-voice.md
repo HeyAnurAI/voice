@@ -146,6 +146,13 @@ const engine = new VoiceEngine({
 - `@heyanurai/voice/testing`: `TestConversation` plays recorded speech into a real
   conversation in a browser test and gives what was heard, asked and said.
 
+## A packaged app (Electron)
+
+Use `defaultEngine()` rather than listing the models, and pass what the app ships: `runtime`
+(the path of the ONNX runtime it bundles), `app` (its name), and on macOS `hear: "apple"` with
+`appleProgram` (a built Apple speech helper) if it wants Apple speech first. `cloud: false`
+keeps the services out.
+
 ## Mistakes to avoid
 
 - Don't load the models in the browser: the engine runs in Node (or Electron's main process).

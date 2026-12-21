@@ -10,7 +10,7 @@ import { echoAgent, type AgentChoice } from "./agents.ts";
 import { engineCalls } from "./calls.ts";
 import { VoiceEngine } from "./engine.ts";
 import { runLog } from "./run-log.ts";
-import { partsFor, type Setup } from "./setups.ts";
+import { partsFor, type PartsOptions, type Setup } from "./setups.ts";
 
 export type ServeOptions = {
   /** What answers each line. Says back what it heard when neither this nor `agents` is given. */
@@ -52,11 +52,26 @@ export type VoiceServer = {
  * default), with every other part offered too (Apple speech on a Mac, the computer's own
  * voice); `dir` as `VoiceEngine` takes it.
  */
-export function defaultEngine(options: { dir?: string; setup?: Setup } = {}): VoiceEngine {
+export type DefaultEngineOptions = PartsOptions & {
+  /** Where the models are kept; `defaultVoiceDir()` when left out. */
+  dir?: string;
+  /** Which models to start with: "recommended" (every model), "smaller" or "lightest". */
+  setup?: Setup;
+  /** The app's name, so switching voice off here leaves another app's models alone. */
+  app?: string;
+};
+
+/**
+ * The recommended engine: the models this package picks, and the rest offered as choices. A
+ * packaged app passes its own `runtime`, `appleProgram` and `app`, and gets each improvement to
+ * the picks with a version bump.
+ */
+export function defaultEngine(options: DefaultEngineOptions = {}): VoiceEngine {
+  const { dir, setup, app, ...parts } = options;
   return new VoiceEngine({
-    ...(options.dir ? { dir: options.dir } : {}),
-    ...partsFor(options.setup ?? "recommended"),
-    app: "voice-server",
+    ...(dir ? { dir } : {}),
+    ...partsFor(setup ?? "recommended", parts),
+    app: app ?? "voice-server",
   });
 }
 

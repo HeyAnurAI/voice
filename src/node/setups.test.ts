@@ -44,6 +44,34 @@ describe("the setups", () => {
     else expect(setupLines(0, "/tmp/voice").join("\n")).not.toContain("Lightest");
   });
 
+  it("ends turns with Smart Turn, and hears with Moonshine unless the app picks Apple", async () => {
+    const models = await defaultEngine({ dir: dir() }).models();
+    expect(models.endTurn.chosen).toBe("smart-turn-v3");
+    expect(models.hear.chosen).toBe("moonshine-base");
+    if (process.platform === "darwin") {
+      expect(models.hear.options.map((o) => o.name)).toContain("apple-speech");
+      // Picked by the app: Apple speech first, Moonshine its fallback where it can't run.
+      const apple = await defaultEngine({ dir: dir(), hear: "apple", appleProgram: "/x" }).models();
+      expect(apple.hear.options.map((o) => o.name)).not.toContain("apple-speech");
+    }
+  });
+
+  it("offers services only when their keys are set, and none with cloud: false", async () => {
+    const was = process.env.DEEPGRAM_API_KEY;
+    process.env.DEEPGRAM_API_KEY = "test";
+    try {
+      const names = async (cloud?: boolean) =>
+        (
+          await defaultEngine({ dir: dir(), ...(cloud === undefined ? {} : { cloud }) }).models()
+        ).hearTurn.options.map((o) => o.name);
+      expect(await names()).toContain("deepgram-hear");
+      expect(await names(false)).not.toContain("deepgram-hear");
+    } finally {
+      if (was === undefined) delete process.env.DEEPGRAM_API_KEY;
+      else process.env.DEEPGRAM_API_KEY = was;
+    }
+  });
+
   it("remembers the setup picked in a folder", async () => {
     const at = dir();
     expect(await savedSetup(at)).toBeNull();

@@ -1,5 +1,6 @@
 import { appleSpeech } from "./models/apple.ts";
 import { cloudChoices } from "./models/cloud.ts";
+import { firstOf } from "./first-of.ts";
 import { moonshine } from "./models/moonshine.ts";
 import { parakeet } from "./models/parakeet.ts";
 import { phonon, PTTS_BUILDS } from "./models/phonon.ts";
@@ -59,26 +60,47 @@ export const SETUPS: readonly { setup: Setup; label: string; about: string; offe
         { setup: "lightest", label: "Lightest", about: "the same as Smaller here", offered: false },
       ];
 
+/** What a packaged app gives the default parts: its own runtime and helper, and no services. */
+export type PartsOptions = {
+  /** The ONNX runtime the models load, by name or path; `onnxruntime-node` when left out. */
+  runtime?: string;
+  /** Which part hears as the person talks: Moonshine (default), or Apple speech on macOS 26
+   * and later, with Moonshine where it can't run. The other is offered as a choice. */
+  hear?: "moonshine" | "apple";
+  /** A built Apple speech helper, for an app that can't build it (no Xcode tools). */
+  appleProgram?: string;
+  /** Offer the services whose keys are set (true); false for local parts only. */
+  cloud?: boolean;
+};
+
 /** The engine's parts for a setup: the chosen ones, and the rest offered as choices. */
 export function partsFor(
   setup: Setup,
+  o: PartsOptions = {},
 ): Pick<EngineOptions, "hear" | "hearTurn" | "speak" | "detect" | "endTurn" | "choices"> {
-  const turn = parakeet();
+  const runtime = o.runtime ? { runtime: o.runtime } : {};
+  const turn = parakeet(runtime);
   const natural = phononRuns() ? phonon() : null;
   const plain = systemVoice();
   const speak = setup === "lightest" || !natural ? plain : natural;
   const other = speak === plain ? natural : plain;
   // Services whose keys are set are offered too, never chosen by themselves.
-  const cloud = cloudChoices();
+  const none = { hear: [], speak: [] };
+  const cloud = o.cloud === false ? none : cloudChoices();
+  const turnCloud = o.cloud === false ? none : cloudChoices();
+  const mac = process.platform === "darwin";
+  const apple = () => appleSpeech(o.appleProgram ? { program: o.appleProgram } : {});
+  const appleFirst = mac && o.hear === "apple";
   return {
-    hear: moonshine(),
+    hear: appleFirst ? firstOf([apple(), moonshine(runtime)]) : moonshine(runtime),
     ...(setup === "recommended" ? { hearTurn: turn } : {}),
     speak,
-    detect: silero(),
-    endTurn: smartTurn(),
+    detect: silero(runtime),
+    endTurn: smartTurn(runtime),
     choices: {
-      hear: [...(process.platform === "darwin" ? [appleSpeech()] : []), ...cloud.hear],
-      hearTurn: [...(setup === "recommended" ? [] : [turn]), ...cloudChoices().hear],
+      // With Apple first, Moonshine is already its fallback, under the same name.
+      hear: [...(mac && !appleFirst ? [apple()] : []), ...cloud.hear],
+      hearTurn: [...(setup === "recommended" ? [] : [turn]), ...turnCloud.hear],
       speak: [...(other ? [other] : []), ...cloud.speak],
     },
   };
