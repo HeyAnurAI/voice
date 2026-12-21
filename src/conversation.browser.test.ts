@@ -420,17 +420,24 @@ describe("ending a turn by its sound", () => {
     sure: number | null,
     heard = "what are the risks here",
     caption = heard,
-  ): Promise<{ ms: number; asked: number[] }> {
+    /** The turn's first hearing, where it differs: heard as nothing at once, say. */
+    firstHeard = heard,
+  ): Promise<{ ms: number; asked: number[]; line: string }> {
     const src = new AudioContext({ sampleRate: 48_000 });
     const dest = src.createMediaStreamDestination();
     const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia = () => Promise.resolve(dest.stream);
     const asked: number[] = [];
     let line = 0;
+    let given = "";
+    let turns = 0;
     const conv = new Conversation({
       engine: {
-        hear: (pcm, { turn }) =>
-          Promise.resolve(pcm.some((x) => Math.abs(x) > 1000) ? (turn ? heard : caption) : ""),
+        hear: (pcm, { turn }) => {
+          if (!pcm.some((x) => Math.abs(x) > 1000)) return Promise.resolve("");
+          if (!turn) return Promise.resolve(caption);
+          return Promise.resolve(turns++ === 0 ? firstHeard : heard);
+        },
         speak: () => Promise.resolve(quiet()),
         ...(sure === null
           ? {}
@@ -441,8 +448,9 @@ describe("ending a turn by its sound", () => {
               },
             }),
       },
-      agent: () => {
+      agent: (text) => {
         line = performance.now();
+        given = text;
         return "Two.";
       },
       fillers: false,
@@ -462,7 +470,7 @@ describe("ending a turn by its sound", () => {
       node.start();
       const end = await ended;
       await until(() => line > 0, 8000);
-      return { ms: line - end, asked };
+      return { ms: line - end, asked, line: given };
     } finally {
       navigator.mediaDevices.getUserMedia = real;
       void src.close();
@@ -474,6 +482,14 @@ describe("ending a turn by its sound", () => {
     expect(ms).toBeLessThan(500);
     // Given the turn, and some of the microphone before it.
     expect(asked[0]).toBeGreaterThan(1000);
+  }, 20_000);
+
+  it("doesn't end it on a hearing of nothing, and hears the turn again", async () => {
+    // Heard at once, as the sound drops, a short line can come back as nothing.
+    const { ms, line } = await closesAfter(0.95, "what are the risks here", undefined, "");
+    expect(line).toBe("what are the risks here");
+    // Not at once: the pause decided, as where the sound can't tell.
+    expect(ms).toBeGreaterThan(700);
   }, 20_000);
 
   it("waits on a line heard ending mid-thought, however finished it sounds", async () => {
