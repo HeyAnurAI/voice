@@ -234,7 +234,7 @@ async function play(clip: Clip, method: Method): Promise<Result> {
       verdict = one;
       const take = Math.min(given, Math.round(((now - spokeAt + BEFORE_MS) / 1000) * RATE));
       const { value, ms: took } = await timed(
-        `end:${clip.id}:${String(given)}:${String(take)}`,
+        `end:${clip.voice}/${clip.id}:${String(given)}:${String(take)}`,
         () => ending.finished(sound.slice(given - take, given), at),
       );
       later(now + took, () => {
@@ -248,7 +248,7 @@ async function play(clip: Clip, method: Method): Promise<Result> {
     if ((now - lastLoud > DROPPED_MS || soundsFinished || asked) && early?.at !== lastLoud) {
       const one: { at: number; done?: boolean; text?: string } = { at: lastLoud };
       early = one;
-      const { value, ms: took } = await timed(`turn:${clip.id}:${String(upTo)}`, () =>
+      const { value, ms: took } = await timed(`turn:${clip.voice}/${clip.id}:${String(upTo)}`, () =>
         sure.hear(sound.slice(0, upTo), at).catch(() => ""),
       );
       later(now + took, () => {
@@ -285,7 +285,7 @@ async function play(clip: Clip, method: Method): Promise<Result> {
     if (!captioning && now - lastLoud < DROPPED_MS && now - lastCaption > CAPTION_MS) {
       captioning = true;
       lastCaption = now;
-      const { value, ms: took } = await timed(`caption:${clip.id}:${String(upTo)}`, () =>
+      const { value, ms: took } = await timed(`caption:${clip.voice}/${clip.id}:${String(upTo)}`, () =>
         quick.hear(sound.slice(0, upTo), at).catch(() => ""),
       );
       later(now + took, () => {
