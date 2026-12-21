@@ -25,7 +25,9 @@ export function serveStdio(engine: VoiceEngine): void {
       return;
     }
     const id = typeof m.id === "string" ? m.id : null;
-    const call = typeof m.call === "string" && m.call in calls ? (m.call as Call) : null;
+    // The engine's own calls only: `in` would also take "constructor" and the like.
+    const call =
+      typeof m.call === "string" && Object.hasOwn(calls, m.call) ? (m.call as Call) : null;
     if (!id) return;
     if (!call) {
       say({ id, error: "No such call." });
