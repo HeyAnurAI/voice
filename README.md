@@ -137,21 +137,21 @@ next quiet moment), `setAbout(label)`; `onLevel` and `onAgentLevel` for meters.
 
 ### Options
 
-| Option                  | What                                                                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `engine`                | Hears and speaks: `remoteEngine(call)`, or your own `Engine`.                                                                   |
-| `agent`                 | Answers a line: `(line, { signal, messages, conversationId }) => string \| Promise<string> \| AsyncIterable`.                   |
-| `shortcut`              | Lines your app answers itself, at once: what to say back, or `null` to ask the agent.                                           |
-| `correct`               | Puts right what was heard, such as names hearing gets wrong (`namesFixed` helps).                                               |
-| `fillers`               | What is said while an answer takes a moment. `false` for none; `FILLERS` by default.                                            |
-| `voice`                 | Which of the engine's voices to speak in.                                                                                       |
-| `name`                  | What people call the assistant, so "okay Anur, never mind" still works.                                                         |
-| `microphone`, `speaker` | Which devices, by `audioDevices()` id; the page's own when left out.                                                            |
-| `onEvent`               | Each thing that happens: started, heard, asked, step, first words, speaking, interrupted, idle, error, and each turn's timings. |
-| `turnTaking`            | `{ pauseMs, interruptions }`: how long a pause ends a turn (800), and whether talking over a reply stops it (true).             |
-| `commands`              | Whether "never mind", "say that again", "stop listening" and "goodbye" work (true); false where those words are content.        |
-| `muted`                 | Start with replies shown, not said.                                                                                             |
-| `tapUrl`                | Where `@heyanurai/voice/tap.worklet.js` is served, for a page that allows only its own scripts.                                 |
+| Option                  | What                                                                                                                                                                       |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `engine`                | Hears and speaks: `remoteEngine(call)`, or your own `Engine`.                                                                                                              |
+| `agent`                 | Answers a line: `(line, { signal, messages, conversationId }) => string \| Promise<string> \| AsyncIterable`.                                                              |
+| `shortcut`              | Lines your app answers itself, at once: what to say back, or `null` to ask the agent.                                                                                      |
+| `correct`               | Puts right what was heard, such as names hearing gets wrong (`namesFixed` helps).                                                                                          |
+| `fillers`               | What is said while an answer takes a moment. `false` for none; `FILLERS` by default.                                                                                       |
+| `voice`                 | Which of the engine's voices to speak in.                                                                                                                                  |
+| `name`                  | What people call the assistant, so "okay Anur, never mind" still works.                                                                                                    |
+| `microphone`, `speaker` | Which devices, by `audioDevices()` id; the page's own when left out.                                                                                                       |
+| `onEvent`               | Each thing that happens: started, heard, asked, step, first words, speaking, interrupted, idle, error, and each turn's timings.                                            |
+| `turnTaking`            | `{ pauseMs, interruptions, backchannels }`: how long a pause ends a turn (800), whether talking over a reply stops it (true), and more of what people say while listening. |
+| `commands`              | Whether "never mind", "say that again", "stop listening" and "goodbye" work (true); false where those words are content.                                                   |
+| `muted`                 | Start with replies shown, not said.                                                                                                                                        |
+| `tapUrl`                | Where `@heyanurai/voice/tap.worklet.js` is served, for a page that allows only its own scripts.                                                                            |
 
 A stream may also give events: `{ kind: "text", text }`, `{ kind: "step", label }` (words
 before it are said at once; the label shows while it works), `{ kind: "done", text? }` and
@@ -163,6 +163,11 @@ runs on a server is `remoteAgent(url)`.
 
 Said to the conversation itself, and never asked of the agent: "say that again", "never
 mind", "stop listening", "goodbye".
+
+Talking over a reply stops it when the words are the person's own: "wait", "stop", "what about
+pricing". What people say while they listen ("mm-hm", "I see", "sounds good", "got it", "sí,
+claro") never does, alone or together; `BACKCHANNELS` lists them for English, Spanish, French,
+German, Italian and Portuguese, and `turnTaking.backchannels` adds your own.
 
 A turn ends when the person has finished. Where the engine can tell by the sound (its
 `finished`, Smart Turn in the engine below), a turn that sounds finished is answered as soon as
