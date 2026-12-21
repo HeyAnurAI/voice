@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { systemVoice } from "./models/system-voice.ts";
 import { defaultEngine } from "./server.ts";
 import { savedSetup, saveSetup, setupLines } from "./setup-prompt.ts";
+import { mb } from "../downloads.ts";
 import { setupBytes } from "./setups.ts";
 
 const dir = () => path.join(mkdtempSync(path.join(tmpdir(), "voice-setup-")), "voice");
@@ -33,7 +34,10 @@ describe("the setups", () => {
     expect(setupBytes("recommended")).toBeGreaterThan(setupBytes("smaller"));
     expect(setupBytes("smaller")).toBeGreaterThanOrEqual(setupBytes("lightest"));
     const lines = setupLines(0, "/tmp/voice");
-    expect(lines[2]).toMatch(/^❯ Recommended\s+834 MB {2}every model/);
+    // The sizes are this computer's: on Linux the system voice stands in for Phonon.
+    expect(lines[2]).toMatch(
+      new RegExp(`^❯ Recommended\\s+${mb(setupBytes("recommended"))} {2}every model`),
+    );
     expect(setupLines(2, "/tmp/voice")[4]).toMatch(/^❯ Lightest/);
   });
 
