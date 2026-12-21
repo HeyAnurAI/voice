@@ -271,8 +271,28 @@ export class Conversation {
     };
   };
 
+  private readonly listeners = new Set<(event: ConversationEvent) => void>();
+  /**
+   * Told of each event, as the `onEvent` option is: for what is added to a conversation the app
+   * already made (devtools). Gives back a way to stop being told.
+   */
+  onEvent = (tell: (event: ConversationEvent) => void): (() => void) => {
+    this.listeners.add(tell);
+    return () => {
+      this.listeners.delete(tell);
+    };
+  };
+
   private event(e: ConversationEvent): void {
     this.o.onEvent?.(e);
+    for (const tell of this.listeners) {
+      // What only watches never stops the conversation.
+      try {
+        tell(e);
+      } catch (error) {
+        console.error(error);
+      }
+    }
   }
 
   private addMessage(role: Message["role"], text: string): number {
