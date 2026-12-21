@@ -10,6 +10,10 @@ before 1.0, a minor release may change the interface, and says how here.
 - Recipes, `docs/recipes.md`, shipped in the package: whole examples with Claude, OpenAI, Ollama
   and the Vercel AI SDK as the agent, React, Next.js, push to talk, your own model, and fixes for
   common problems.
+- A Claude Code plugin that adds voice to your app: `/plugin marketplace add HeyAnurAI/voice`,
+  then `/plugin install add-voice@heyanurai`. It picks the shape that fits the app, installs the
+  package, wires the app's own LLM or agent in as the streaming agent, and checks the engine
+  answers.
 
 ## 1.2.0 (2026-12-21)
 

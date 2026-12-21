@@ -1,0 +1,16 @@
+{
+  "name": "heyanurai",
+  "description": "Claude Code plugins for @heyanurai/voice",
+  "owner": {
+    "name": "HeyAnurAI",
+    "url": "https://github.com/HeyAnurAI"
+  },
+  "plugins": [
+    {
+      "name": "add-voice",
+      "source": "./plugins/add-voice",
+      "description": "Add voice conversations to your TypeScript app with @heyanurai/voice: speech models run locally, your LLM or agent answers.",
+      "category": "development"
+    }
+  ]
+}
