@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ReplyFeed } from "./feed.ts";
-import type { ReplyEvent } from "./conversation.ts";
+import type { ReplyEvent } from "./types.ts";
 
 const all = async (feed: ReplyFeed) => {
   const got: ReplyEvent[] = [];

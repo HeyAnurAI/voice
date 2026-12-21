@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { access, constants } from "node:fs/promises";
 import path from "node:path";
-import type { Agent, ReplyEvent } from "../conversation.ts";
+import type { Agent, ReplyEvent } from "../types.ts";
 import { commandAgent, startCommand, type CommandRun } from "./command.ts";
 
 /** A model an agent can run on, for a picker. */

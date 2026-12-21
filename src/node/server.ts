@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { replyOf } from "../answer.ts";
-import type { Agent, Message } from "../conversation.ts";
+import type { Agent, Message } from "../types.ts";
 import { echoAgent, type AgentChoice } from "./agents.ts";
 import { engineCalls } from "./calls.ts";
 import { VoiceEngine } from "./engine.ts";

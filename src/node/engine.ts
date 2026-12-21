@@ -19,6 +19,7 @@ import {
   type Listener,
   type SpeakingPart,
 } from "./parts.ts";
+import { RATE } from "../audio.ts";
 
 /** The folder inside the voice folder noting which apps have voice on, one empty file each. */
 const USERS = ".on";
@@ -42,7 +43,7 @@ const STATUS: Record<Role, keyof VoiceStatus | null> = {
 };
 type AnyPart = HearingPart | SpeakingPart | DetectingPart | EndingPart;
 /** The open microphone kept for telling whether a turn is over: Smart Turn hears eight seconds. */
-const KEPT = 8 * 16_000;
+const KEPT = 8 * RATE;
 /** Roles that may be left empty. */
 const OPTIONAL = new Set<Role>(["hearTurn", "detect", "endTurn"]);
 export type { EngineStatus, Models, PartState, Role, RoleModels };
@@ -552,7 +553,7 @@ export class VoiceEngine {
   async finished({ ms }: { ms: number }): Promise<number | null> {
     const part = this.ending;
     if (!part || !this.endingReady || this.keptFor === 0) return null;
-    const take = Math.min(this.keptFor, Math.max(0, Math.round((ms / 1000) * 16_000)));
+    const take = Math.min(this.keptFor, Math.max(0, Math.round((ms / 1000) * RATE)));
     if (!take) return null;
     return part.finished(this.kept.slice(KEPT - take), { dir: this.dir }).catch(() => null);
   }

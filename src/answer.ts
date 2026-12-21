@@ -1,4 +1,4 @@
-import type { Answer, ReplyEvent } from "./conversation.ts";
+import type { Answer, ReplyEvent } from "./types.ts";
 
 /** Any answer the agent gives, as events: a whole reply is one `done`, a string in a stream is text. */
 export async function replyOf(ask: () => Answer): Promise<AsyncIterable<ReplyEvent>> {

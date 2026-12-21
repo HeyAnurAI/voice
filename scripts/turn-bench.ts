@@ -14,24 +14,28 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Heard } from "../src/heard.ts";
-import { turnWait } from "../src/turn-end.ts";
+import {
+  BEFORE_MS,
+  BEGUN_MS,
+  CAPTION_MS,
+  DROPPED_MS,
+  MID_MS,
+  PAUSE_MS,
+  STILL_MS,
+  SURE,
+  TICK_MS,
+  VOICELESS_MS,
+  turnWait,
+} from "../src/turn-end.ts";
 import { words } from "../src/text.ts";
 import { silero } from "../src/node/models/silero.ts";
 import { parakeet } from "../src/node/models/parakeet.ts";
 import { moonshine } from "../src/node/models/moonshine.ts";
 import { smartTurn } from "../src/node/models/smart-turn.ts";
+import { FRAME, RATE } from "../src/audio.ts";
 
-const RATE = 16_000;
-const TICK = 40;
 const LEAD_S = 0.5;
 const TAIL_S = 4;
-const PAUSE_MS = 800;
-const STILL_MS = 1300;
-const MID_MS = 1800;
-const VOICELESS_MS = 700;
-const CAPTION_MS = 450;
-/** How much of the open microphone before the turn began is given with it. */
-const BEFORE_MS = 1500;
 
 const [dir, ...folders] = process.argv.slice(2);
 if (!dir || !folders.length) {
@@ -152,17 +156,18 @@ async function play(clip: Clip, method: Method): Promise<Result> {
     lastHeard = text;
   };
 
-  for (let now = 0; now < ms; now += TICK) {
+  for (let now = 0; now < ms; now += TICK_MS) {
     events.sort((a, b) => a.at - b.at);
     while (events[0] && events[0].at <= now) events.shift()?.run();
     const captured = Math.min(sound.length, Math.floor((now / 1000) * RATE));
     // The tap: each 32 ms as it is captured, asked about three at a time.
-    while ((framesTaken + 1) * 512 <= captured) waiting.push((++framesTaken * 512 * 1000) / RATE);
+    while ((framesTaken + 1) * FRAME <= captured)
+      waiting.push((++framesTaken * FRAME * 1000) / RATE);
     if (waiting.length >= 3 && !asking) {
       asking = true;
       const frames = waiting.splice(0).slice(-64);
-      const from = Math.round(((frames[0] ?? 0) / 1000) * RATE) - 512;
-      const pcm = sound.slice(from, from + frames.length * 512);
+      const from = Math.round(((frames[0] ?? 0) / 1000) * RATE) - FRAME;
+      const pcm = sound.slice(from, from + frames.length * FRAME);
       given = from + pcm.length;
       const t = performance.now();
       const sureOf = await listener(pcm);
@@ -187,9 +192,9 @@ async function play(clip: Clip, method: Method): Promise<Result> {
         ? (loudNow && heardBy.voiceless(spokeAt) < VOICELESS_MS) || heardBy.voiceWithin(now, 200)
         : loudNow;
     if (loud) {
-      loudFor += TICK;
+      loudFor += TICK_MS;
       lastLoud = now;
-      if (loudFor >= 120 && !spoke) {
+      if (loudFor >= BEGUN_MS && !spoke) {
         spoke = true;
         spokeAt = now;
       }
@@ -197,8 +202,8 @@ async function play(clip: Clip, method: Method): Promise<Result> {
     if (!spoke) continue;
     const upTo = captured;
     const verdictNow = verdict?.at === lastLoud ? verdict.sure : undefined;
-    const soundsFinished = method.hearsFirst === true && verdictNow != null && verdictNow >= 0.5;
-    if ((now - lastLoud > 250 || soundsFinished) && early?.at !== lastLoud) {
+    const soundsFinished = method.hearsFirst === true && verdictNow != null && verdictNow >= SURE;
+    if ((now - lastLoud > DROPPED_MS || soundsFinished) && early?.at !== lastLoud) {
       const one: { at: number; done?: boolean } = { at: lastLoud };
       early = one;
       const { value, ms: took } = await timed(`turn:${clip.id}:${String(upTo)}`, () =>
@@ -244,7 +249,7 @@ async function play(clip: Clip, method: Method): Promise<Result> {
         heard: lastHeard,
         sure: verdict?.at === lastLoud ? verdict.sure : undefined,
       };
-    if (!captioning && now - lastLoud < 250 && now - lastCaption > CAPTION_MS) {
+    if (!captioning && now - lastLoud < DROPPED_MS && now - lastCaption > CAPTION_MS) {
       captioning = true;
       lastCaption = now;
       const { value, ms: took } = await timed(`caption:${clip.id}:${String(upTo)}`, () =>

@@ -1,4 +1,27 @@
+/**
+ * When a turn is over: the timings that end it, shared by the conversation and the replay that
+ * measures it (scripts/turn-bench.ts), and the rule that weighs the pause, the words and the sound.
+ */
 import { unfinished } from "./text.ts";
+
+/** How often the turn is looked at: the sound's level, the detector's word, the pause so far. */
+export const TICK_MS = 40;
+/** Sound this long is a turn begun: a click or a knock isn't. */
+export const BEGUN_MS = 120;
+/** The sound this long gone, it has dropped: the turn's hearing starts, and captions stop. */
+export const DROPPED_MS = 250;
+/** How long without sound ends a turn: long enough for a breath, short enough to feel heard. */
+export const PAUSE_MS = 800;
+/** How often the words so far are heard again, for the caption. */
+export const CAPTION_MS = 450;
+/** How long the words heard must stay the same to end a turn, where the sound itself never drops. */
+export const STILL_MS = 1300;
+/** Sound with nobody's voice in it for this long ends a turn, however loud it is. */
+export const VOICELESS_MS = 700;
+/** How soon after the sound drops the engine is asked whether the turn sounds finished. */
+export const ASK_MS = 80;
+/** How much of the microphone before the turn began goes with it when asking. */
+export const BEFORE_MS = 1500;
 
 /** How sure the sound must be that a turn is over: Pipecat's own threshold for Smart Turn. */
 export const SURE = 0.5;
@@ -7,7 +30,7 @@ export const SURE = 0.5;
  * short "yes" or "zoom in" often sounds unfinished to Smart Turn, a breath mid-sentence far more
  * so (turn-bench.ts, 2026-12-20).
  */
-export const UNFINISHED = 0.1;
+export const UNSURE = 0.1;
 /** How much longer a line that stops mid-thought is waited on. */
 export const MID_MS = 1800;
 
@@ -27,7 +50,7 @@ export function turnWait({
   heardAll = false,
   sure,
   midMs = MID_MS,
-  holdBelow = UNFINISHED,
+  holdBelow = UNSURE,
 }: {
   pauseMs: number;
   heard: string;

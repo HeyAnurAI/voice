@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  audioDevices,
-  Conversation,
-  type Agent,
-  type ConversationEvent,
-  type ConversationOptions,
-} from "./conversation.ts";
+import { audioDevices, Conversation } from "./conversation.ts";
+import type { Agent, ConversationEvent, ConversationOptions } from "./types.ts";
 
 /** A WAV of `seconds` of silence: what the fake engine says every line as. */
 function quiet(seconds = 0.1): ArrayBuffer {

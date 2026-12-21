@@ -3,25 +3,24 @@
  * `Engine` that hears and speaks, an `Agent` that answers), and ways to reach both elsewhere
  * (`remoteEngine`, `remoteAgent`). The models run in Node: `@heyanurai/voice/node`.
  */
-export {
-  Conversation,
-  audioDevices,
-  type Agent,
-  type Answer,
-  type AudioDevice,
-  type ConversationEvent,
-  type ConversationOptions,
-  type ConversationState,
-  type Engine,
-  type FinishedOptions,
-  type HearOptions,
-  type ListenOptions,
-  type Message,
-  type Phase,
-  type ReplyEvent,
-  type SpeakOptions,
-  type Turn,
-} from "./conversation.ts";
+export { Conversation, audioDevices } from "./conversation.ts";
+export type {
+  Agent,
+  Answer,
+  AudioDevice,
+  ConversationEvent,
+  ConversationOptions,
+  ConversationState,
+  Engine,
+  FinishedOptions,
+  HearOptions,
+  ListenOptions,
+  Message,
+  Phase,
+  ReplyEvent,
+  SpeakOptions,
+  Turn,
+} from "./types.ts";
 export {
   remoteAgent,
   remoteEngine,

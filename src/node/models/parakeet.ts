@@ -5,6 +5,7 @@ import type * as Ort from "onnxruntime-node";
 import { fetchTo, has } from "../fetch-to.ts";
 import { spoken } from "./moonshine.ts";
 import type { HearingPart } from "../parts.ts";
+import { RATE } from "../../audio.ts";
 
 /** Parakeet TDT 0.6B v3, 8-bit: the model a turn is acted on (hear-parakeet.ts), at one revision, each file checked. */
 const TURN_DIR = "parakeet-tdt-0.6b-v3";
@@ -25,7 +26,6 @@ export const TURN_FILES = [
 export const TURN_FROM =
   "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/676e7dfc730a954fba4463b3c03611ab513fa273/";
 
-const RATE = 16_000;
 const N_FFT = 512;
 const WIN = 400;
 const HOP = 160;

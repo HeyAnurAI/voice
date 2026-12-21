@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, inject, it } from "vitest";
 import { commands } from "vitest/browser";
-import type { Engine } from "./conversation.ts";
+import type { Engine } from "./types.ts";
 import { remoteEngine, type EngineCall } from "./remote.ts";
 import { TestConversation } from "./testing.ts";
 
