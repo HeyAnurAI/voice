@@ -85,8 +85,13 @@ describe("the devtools panel", () => {
     expect(text(".steps span:first-child")).toEqual(["Moving an event"]);
     expect(text(".steps span:last-child")[0]).toMatch(/after asking$/);
     await until(() => text(".line span").includes("Done. I moved it to five."));
-    // The newest turn is open, with each stage of its time; a typed line has no pause.
-    expect(text(".stage span:first-child")).toEqual(["Hearing", "Agent", "Voice"]);
+    // The newest turn is open, with each stage of its time; a typed line has no pause. Handing
+    // the line over shows only when it took 50 ms or more, as on a slow machine.
+    expect(text(".stage span:first-child").filter((s) => s !== "To the agent")).toEqual([
+      "Hearing",
+      "Agent",
+      "Voice",
+    ]);
     expect($(".tick.step")).not.toBeNull();
     expect(text(".sum b")[0]).toBe("1");
     expect(text(".sum b")[1]).toMatch(/s$/);
