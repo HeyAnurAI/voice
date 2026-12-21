@@ -7,7 +7,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { EndingPart, HearingPart, SpeakingPart } from "./parts.ts";
 import { defaultVoiceDir, VoiceEngine } from "./engine.ts";
-import { fetchTo } from "./fetch-to.ts";
+import { countHere, fetchTo } from "./fetch-to.ts";
 
 const exists = (file: string) =>
   access(file).then(
@@ -431,6 +431,72 @@ describe("each model's download, as it comes", () => {
       send();
       await engine.close();
       server.close();
+    }
+  });
+});
+
+describe("a download that can't happen, or failed", () => {
+  it("says a part that can't run here is unavailable, and never waits on it", async () => {
+    const cannot: SpeakingPart = {
+      name: "phonon",
+      label: "Phonon 31M",
+      bytes: 1000,
+      ready: () =>
+        Promise.reject(Object.assign(new Error("No runner for linux."), { permanent: true })),
+      speak: () => Promise.resolve(),
+    };
+    const failing: HearingPart & SpeakingPart = {
+      ...part("hear"),
+      bytes: 1000,
+      ready: () => Promise.reject(new Error("fetch failed", { cause: new Error("ENOTFOUND hub") })),
+    };
+    const engine = new VoiceEngine({
+      dir: path.join(mkdtempSync(path.join(tmpdir(), "voice-un-")), "voice"),
+      hear: failing,
+      speak: cannot,
+    });
+    try {
+      await engine.setOn(true);
+      await expect
+        .poll(async () => (await engine.status()).downloads.map((d) => d.state))
+        .toEqual(["failed", "unavailable"]);
+      const [hear, speak] = (await engine.status()).downloads;
+      expect(speak).toMatchObject({ state: "unavailable", error: "No runner for linux." });
+      expect(speak?.retrying).toBeUndefined();
+      // The cause is kept: "fetch failed" alone doesn't say the network is down.
+      expect(hear).toMatchObject({
+        state: "failed",
+        error: "fetch failed: ENOTFOUND hub",
+        retrying: true,
+      });
+    } finally {
+      await engine.close();
+    }
+  });
+
+  it("counts a part's files already here, so its bar starts where it is", async () => {
+    const dir = path.join(mkdtempSync(path.join(tmpdir(), "voice-here-")), "voice");
+    await mkdir(path.join(dir, "half"), { recursive: true });
+    await writeFile(path.join(dir, "half", "one.onnx"), Buffer.alloc(600));
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((r) => (release = r));
+    const half: HearingPart & SpeakingPart = {
+      ...part("half"),
+      label: "Half here",
+      bytes: 1000,
+      ready: async ({ dir: at, fetching }) => {
+        await countHere(path.join(at, "half", "one.onnx"));
+        fetching();
+        await held;
+      },
+    };
+    const engine = new VoiceEngine({ dir, hear: half, speak: part("speak") });
+    try {
+      await engine.setOn(true);
+      await expect.poll(async () => (await engine.status()).downloads[0]?.got).toBe(600);
+    } finally {
+      release();
+      await engine.close();
     }
   });
 });

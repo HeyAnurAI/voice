@@ -32,9 +32,13 @@ export type Download = {
   /** Bytes fetched by this run so far, and about how many the part fetches in all. */
   got: number;
   total: number;
-  /** Not started, coming, here, or failed (`error` says why; it is tried again). */
-  state: "waiting" | "getting" | "here" | "failed";
+  /**
+   * Not started, coming, here, failed (`error` says why; `retrying` whether it is tried again),
+   * or unavailable: it can't run on this computer (`error` says why), and isn't tried again.
+   */
+  state: "waiting" | "getting" | "here" | "failed" | "unavailable";
   error?: string;
+  retrying?: boolean;
 };
 
 /** The engine's places for a part. `hearTurn`, `detect` and `endTurn` may be empty. */

@@ -22,15 +22,27 @@ export const mb = (bytes?: number) => (bytes ? `${String(Math.round(bytes / 1e6)
 
 /** A failure in a few words: "huggingface.co answered 404 for encoder-model.int8.onnx". */
 export function failure(error: string): string {
-  const m = /^https?:\/\/([^/]+)\/(?:.*\/)?([^/:]+): (\d{3})$/.exec(error.trim());
-  return m ? `${m[1] ?? ""} answered ${m[3] ?? ""} for ${m[2] ?? ""}` : error.trim();
+  const line = firstLine(error);
+  const m = /^https?:\/\/([^/]+)\/(?:.*\/)?([^/:]+): (\d{3})$/.exec(line);
+  return m ? `${m[1] ?? ""} answered ${m[3] ?? ""} for ${m[2] ?? ""}` : line;
 }
 
-/** What happens while it's tried again. */
+/** What happens now: tried again in a while, or not, and whether talking works without it. */
 export function meanwhile(d: Download): string {
-  return OPTIONAL.has(d.role)
-    ? "Trying again in a while. Talking works without it."
-    : "Trying again in a while.";
+  const without = OPTIONAL.has(d.role) ? " Talking works without it." : "";
+  if (d.state === "unavailable") return `Not available on this computer.${without}`;
+  return d.retrying === false
+    ? `Start voice again to try again.${without}`
+    : `Trying again in a while.${without}`;
+}
+
+/** A sentence, ended once: "x." stays "x.", "x" becomes "x.". */
+export const sentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);
+
+/** A failure's first line, without terminal colours: what a bar's row has room for. */
+export function firstLine(text: string): string {
+  // eslint-disable-next-line no-control-regex
+  return (text.split("\n")[0] ?? "").replace(/\x1b\[[0-9;]*m/g, "").trim();
 }
 
 /** All of it: bytes here and in all. */
@@ -41,9 +53,16 @@ export function totals(downloads: readonly Download[]): { got: number; total: nu
   });
 }
 
-/** Whether a download is under way: anything not here that is coming or failed. */
+/** Whether a download is under way: anything coming, or failed and to be tried again. */
 export const downloading = (status: EngineStatus) =>
-  status.on && status.downloads.some((d) => d.state === "getting" || d.state === "failed");
+  status.on &&
+  status.downloads.some(
+    (d) => d.state === "getting" || (d.state === "failed" && d.retrying !== false),
+  );
+
+/** Whether nothing more will come: each model here, or not to be had on this computer. */
+export const settled = (status: EngineStatus) =>
+  status.downloads.every((d) => d.state === "here" || d.state === "unavailable");
 
 /** Whether they can talk yet, and what is still to come: one line. */
 export function canTalk(status: EngineStatus): string {
@@ -51,7 +70,9 @@ export function canTalk(status: EngineStatus): string {
   if (status.parts.hear !== "ready")
     return `You can talk once ${of("hear")?.label ?? "hearing"} is here.`;
   if (status.parts.speak !== "ready")
-    return `You can talk now. Replies are shown, and said once ${of("speak")?.label ?? "speaking"} is here.`;
+    return of("speak")?.state === "unavailable"
+      ? `You can talk now. Replies are shown: ${of("speak")?.label ?? "speaking"} isn't available on this computer.`
+      : `You can talk now. Replies are shown, and said once ${of("speak")?.label ?? "speaking"} is here.`;
   return "You can talk now.";
 }
 

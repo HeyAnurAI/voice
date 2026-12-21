@@ -166,5 +166,8 @@ const stopShowing = showDownloads(engine);
 for (const ending of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
   process.on(ending, () => {
     stopShowing();
-    void server.close().then(() => process.exit(0));
+    // The engine too: downloads under way stop, and their half-fetched files go.
+    const closed = server.close().then(() => engine.close());
+    const cap = new Promise((resolve) => setTimeout(resolve, 3000).unref());
+    void Promise.race([closed, cap]).finally(() => process.exit(0));
   });

@@ -31,7 +31,7 @@ export function silero(options: { runtime?: string } = {}): DetectingPart {
     about: "Tells a voice from noise",
     licence: "MIT",
     has: ({ dir }) => has(at(dir)),
-    bytes: 2_000_000,
+    bytes: 2_243_022,
     remove: async ({ dir }) => {
       await rm(path.dirname(at(dir)), { recursive: true, force: true });
     },

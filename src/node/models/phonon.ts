@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { chmod, mkdir, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
-import { fetchTo, has } from "../fetch-to.ts";
+import { countingInto, fetchTo, has } from "../fetch-to.ts";
 import type { SpeakingPart } from "../parts.ts";
 import { DEFAULT_PHONON_VOICE, PHONON_VOICES, phononVoice } from "../../phonon-voices.ts";
 
@@ -97,7 +97,8 @@ export function phonon(): SpeakingPart {
       await rm(path.join(dir, "phonon"), { recursive: true, force: true });
     },
     // The runner (9 MB), the model (65 MB) and a voice or two.
-    bytes: 90_000_000,
+    // Its runner's archive and the model and voice ptts fetches for itself.
+    bytes: 75_000_000,
     ready: async ({ dir, fetching, signal: stop }) => {
       // Not a fetch that failed: there is nothing to fetch here, now or on a retry.
       if (!build)
@@ -141,7 +142,7 @@ export function phonon(): SpeakingPart {
       }
       // Its first words fetch its model and voice: said to no one now, so the first real reply doesn't wait.
       if (!(await has(path.join(dir, "phonon")))) fetching();
-      await say(dir, "Ready.", DEFAULT_PHONON_VOICE, stop);
+      await countingInto(path.join(dir, "phonon"), say(dir, "Ready.", DEFAULT_PHONON_VOICE, stop));
     },
     // A voice not spoken in before isn't here: that run fails at once, and the next fetches it (a second or so).
     speak: async (text, { dir, piece, voice: asked }) => {

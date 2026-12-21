@@ -74,6 +74,35 @@ export async function fetchTo(
   }
 }
 
+/** A file already here, counted as fetched (`counted`), so a part's bar starts where it is. */
+export async function countHere(file: string): Promise<void> {
+  const counter = counted.getStore();
+  const st = await lstat(file).catch(() => null);
+  if (counter && st?.isFile()) counter.got += st.size;
+}
+
+/**
+ * Counts what a program fetches into `dir` by itself (`counted`), every half second until
+ * `work` ends: a part whose runner fetches its own model still shows that coming.
+ */
+export async function countingInto<T>(dir: string, work: Promise<T>): Promise<T> {
+  const counter = counted.getStore();
+  if (!counter) return work;
+  const from = counter.got;
+  const before = await bytesIn(dir);
+  const tick = setInterval(() => {
+    void bytesIn(dir).then((now) => {
+      counter.got = from + Math.max(0, now - before);
+    });
+  }, 500);
+  try {
+    return await work;
+  } finally {
+    clearInterval(tick);
+    counter.got = from + Math.max(0, (await bytesIn(dir)) - before);
+  }
+}
+
 /** The bytes under a folder, half-fetched files too; links aren't followed. Zero when it isn't there. */
 export async function bytesIn(dir: string): Promise<number> {
   const names = await readdir(dir).catch(() => [] as string[]);

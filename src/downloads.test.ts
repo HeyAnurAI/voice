@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { Download, EngineStatus } from "./catalog.ts";
-import { canTalk, failure, timeLeft, totals } from "./downloads.ts";
-import { progressLines } from "./node/progress.ts";
+import {
+  canTalk,
+  downloading,
+  failure,
+  meanwhile,
+  settled,
+  timeLeft,
+  totals,
+} from "./downloads.ts";
+import { endLines, progressLines } from "./node/progress.ts";
 
 const d = (over: Partial<Download>): Download => ({
   role: "hear",
@@ -89,5 +97,46 @@ describe("the download, as people read it", () => {
     expect(lines.find((l) => l.includes("Parakeet"))).toMatch(/█{3}░{11}\s+140 \/ 670 MB$/);
     expect(lines).toContain("    github.com answered 404 for x.tar.gz");
     expect(lines).toContain("  203 MB of 823 MB · about 1 min left");
+  });
+});
+
+describe("what is said when a model can't come", () => {
+  it("keeps a failure to its first line, without a terminal's colours", () => {
+    expect(failure("\x1b[31merror:\x1b[0m model not found\n  at x\n  at y")).toBe(
+      "error: model not found",
+    );
+  });
+
+  it("says an unavailable model plainly, and stops once nothing more will come", () => {
+    const now = status(
+      [
+        d({ state: "here", got: 63e6 }),
+        d({
+          role: "speak",
+          label: "Phonon 31M",
+          total: 75e6,
+          state: "unavailable",
+          error: "Phonon has no runner for linux on x64.",
+        }),
+      ],
+      "ready",
+      "none",
+    );
+    expect(downloading(now)).toBe(false);
+    expect(settled(now)).toBe(true);
+    expect(canTalk(now)).toBe(
+      "You can talk now. Replies are shown: Phonon 31M isn't available on this computer.",
+    );
+    expect(progressLines(now, null).join("\n")).toContain("not available here");
+    expect(endLines(now)[0]).toBe(
+      "The voice models are here (63 MB), but not Phonon 31M: Phonon has no runner for linux on x64. Not available on this computer.",
+    );
+  });
+
+  it("says when a failed model is no longer tried again", () => {
+    expect(meanwhile(d({ role: "detect", state: "failed", retrying: false }))).toBe(
+      "Start voice again to try again. Talking works without it.",
+    );
+    expect(meanwhile(d({ state: "failed", retrying: true }))).toBe("Trying again in a while.");
   });
 });
