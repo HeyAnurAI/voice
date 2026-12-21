@@ -5,6 +5,8 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+## 1.3.2 (2026-12-21)
+
 ### Fixed
 
 - A run's log, which holds what was said, can be read only by the person who ran it. In a
