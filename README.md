@@ -7,23 +7,47 @@
 [![types](https://img.shields.io/npm/types/@heyanurai/voice)](https://www.npmjs.com/package/@heyanurai/voice)
 [![license](https://img.shields.io/npm/l/@heyanurai/voice)](LICENSE)
 
-Talk to your app, with every model running on your own computer. It listens, knows when you've
-finished a sentence, starts saying the reply while it's still being written, and stops when you
-talk over it. Nothing you say leaves your computer unless your agent sends it.
+Add voice to your TypeScript app, as Pipecat does for Python. You give it your agent, anything
+that streams a reply, and it runs the conversation: it listens, knows when the person has finished
+a sentence, starts saying the reply while it's still being written, and stops when they talk over
+it. Every speech model runs on their own computer, so nothing they say leaves it unless your agent
+sends it.
+
+```ts
+import { serve } from "@heyanurai/voice/node";
+
+const server = await serve({
+  agent: async function* (line, { signal }) {
+    yield* myAgent.stream(line, { signal }); // your app's own answer, as it's written
+  },
+});
+console.log(`Talk at ${server.url}`);
+```
+
+It works in the browser, in Electron and in Node; [A server](#a-server) and
+[A conversation](#a-conversation) show how. `npx @heyanurai/voice` is the same thing with a talk
+page and your coding agents already plugged in, to try it before you build on it.
 
 <img src="docs/console.png" alt="The talk console: a conversation with Claude Code, each reply's latency, and the agent, model, voice and device settings">
 
 ## Try it
 
 ```sh
-npm install @heyanurai/voice onnxruntime-node --ignore-scripts
-npx voice
+npx @heyanurai/voice
 ```
 
-The page opens in your browser; press Talk. Run `npx voice` in the folder you want the agent to
-work in. `--ignore-scripts` skips onnxruntime-node's install script, which only fetches GPU
-libraries on Linux that voice doesn't use, and the npm warning about it. To update:
-`npm install @heyanurai/voice@latest`; `npx voice` says when there's a newer version.
+Run it in the folder you want the agent to work in; the page opens in your browser, and you
+press Talk. Nothing is added to that folder. `npx @heyanurai/voice@latest` gets a newer version,
+and it says when there is one.
+
+To build on it, add it to your project (`pnpm add` in a pnpm project; npm can't install into one):
+
+```sh
+npm install @heyanurai/voice onnxruntime-node --ignore-scripts
+```
+
+`--ignore-scripts` skips onnxruntime-node's install script, which only fetches GPU libraries on Linux that voice
+doesn't use, and the npm warning about it.
 
 - **Who answers:** Claude Code, Codex and Gemini when they're installed, each with its model and
   effort (Claude Code starts on Haiku at low effort, about two seconds a reply), and Echo, which
