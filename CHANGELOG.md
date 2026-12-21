@@ -5,6 +5,14 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Added
+
+- `defaultEngine()` takes what a packaged app ships: `runtime` (its ONNX runtime), `app` (its
+  name), `hear: "apple"` (Apple speech first on macOS 26 and later, Moonshine where it can't
+  run) with `appleProgram` (a built helper), and `cloud: false` (no services, even with their
+  keys set). An app no longer has to list the models to pass these, so it gets Smart Turn and
+  each later change to the picks with a version bump. Moonshine stays the default for hearing.
+
 ## 1.2.1 (2026-12-21)
 
 ### Added

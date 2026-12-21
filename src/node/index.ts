@@ -34,12 +34,18 @@ export {
   openaiSpeech,
   type CloudOptions,
 } from "./models/cloud.ts";
-export { SETUPS, setupBytes, type Setup } from "./setups.ts";
+export { SETUPS, setupBytes, type PartsOptions, type Setup } from "./setups.ts";
 export { engineCalls } from "./calls.ts";
 export { voiceCommands } from "./testing.ts";
 export { makeWavs, type MakeWavsOptions, type WavVoice } from "./wavs.ts";
 export { serveStdio } from "./stdio.ts";
-export { serve, defaultEngine, type ServeOptions, type VoiceServer } from "./server.ts";
+export {
+  serve,
+  defaultEngine,
+  type DefaultEngineOptions,
+  type ServeOptions,
+  type VoiceServer,
+} from "./server.ts";
 export { commandAgent } from "./command.ts";
 export {
   claudeCodeAgent,

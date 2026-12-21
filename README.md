@@ -274,6 +274,24 @@ gives what it shows, as Copy does. Each turn's time is also logged to the consol
 
 ## The engine
 
+`defaultEngine()` is the engine with the models this package picks: Moonshine hears as you
+talk, Parakeet hears the turn, Phonon speaks, Silero tells a voice from noise and Smart Turn
+ends turns, with the others offered as choices. Use it rather than listing parts, so each
+improvement to the picks comes with a version bump. An app it's packaged into passes what it
+ships:
+
+```ts
+const engine = defaultEngine({
+  app: "my-app", // so switching voice off here leaves another app's models alone
+  runtime: onnxRuntimePath, // the ONNX runtime the app bundles
+  hear: "apple", // Apple speech on macOS 26 and later, Moonshine elsewhere; "moonshine" by default
+  appleProgram: appleHearPath, // a built Apple speech helper, where Xcode's tools aren't
+  cloud: false, // never offer Deepgram, OpenAI or ElevenLabs, even with their keys set
+});
+```
+
+Or name every part yourself:
+
 ```ts
 import {
   VoiceEngine,
