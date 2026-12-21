@@ -88,13 +88,13 @@ conversation's own and have no reply to time.
 
 |                                                   | Median     | p90        |
 | ------------------------------------------------- | ---------- | ---------- |
-| **From the last word to the reply's first sound** | **1.17 s** | **1.82 s** |
-| Waiting for the turn to end                       | 0.50 s     | 0.67 s     |
-| Hearing the turn (during that wait)               | 0.09 s     | 0.20 s     |
-| The agent's first word                            | 0.07 s     | 0.12 s     |
-| The agent's first sentence                        | 0.34 s     | 0.71 s     |
-| Its first sound, once the sentence is written     | 0.26 s     | 0.41 s     |
-| Hearing + first word + first sound                | 0.45 s     | 0.69 s     |
+| **From the last word to the reply's first sound** | **1.09 s** | **1.61 s** |
+| Waiting for the turn to end                       | 0.46 s     | 0.63 s     |
+| Hearing the turn (during that wait)               | 0.15 s     | 0.25 s     |
+| The agent's first word                            | 0.07 s     | 0.10 s     |
+| The agent's first sentence                        | 0.32 s     | 0.66 s     |
+| Its first sound, once the sentence is written     | 0.23 s     | 0.35 s     |
+| Hearing + first word + first sound                | 0.48 s     | 0.63 s     |
 
 The last row is how [Micdrop's local figures](https://micdrop.dev/docs/local-models/performance)
 add up (0.5 to 0.6 s on an M2): it leaves out the wait for the turn to end and the time to write
