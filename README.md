@@ -137,9 +137,10 @@ console.log(`Talk at ${server.url}`); // carries this run's key
 An agent is given the model and effort picked for it on each line (`turn.model`,
 `turn.effort`); an `AgentChoice` says which it offers (`models`, `efforts`, `defaults`), and the
 server takes only those. `installedAgents()`, `claudeCodeAgent()` and `codexAgent()` are the
-ones the CLI offers. Claude Code's reply is said as it is written, and its next run is started
-as each answer ends, so it is ready when the next line comes (`claudeCodeAgent({ startAhead:
-false })` for none waiting).
+ones the CLI offers. Each keeps the conversation, so "and the other one?" is understood: it goes
+on in the conversation its tool says it kept, and begins a new one if that's gone. Claude Code's
+reply is said as it is written, and its next run is started as each answer ends, so it is ready
+when the next line comes (`claudeCodeAgent({ startAhead: false })` for none waiting).
 
 `commandAgent("claude -p")` makes any command-line tool the agent. A run has no memory of the
 one before unless the tool keeps its own.

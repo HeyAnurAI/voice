@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { claudeCodeAgent, codexAgent } from "./agents.ts";
+import { claudeCodeAgent, codexAgent, installedAgents } from "./agents.ts";
 
 // The tools stood in for here are sh scripts: on macOS and Linux only.
 const posix = describe.skipIf(process.platform === "win32");
@@ -39,14 +39,35 @@ beforeAll(() => {
       `echo '{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use","name":"Bash"}}}'`,
       `echo '{"type":"stream_event","parent_tool_use_id":"t","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"A helper."}}}'`,
       `echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Two."}}}'`,
-      'echo "{\\"type\\":\\"result\\",\\"result\\":\\"pid $$\\"}"',
+      'echo "{\\"type\\":\\"result\\",\\"result\\":\\"pid $$ $*\\",\\"session_id\\":\\"${VOICE_TEST_OWNID:-}\\"}"',
       'sleep "${VOICE_TEST_SLEEP:-0}"; echo "end $$" >> "$VOICE_TEST_LOG"; exit 0; fi',
       'sleep "${VOICE_TEST_SLEEP:-0}"',
       'echo "$@"',
       'if [ -n "$VOICE_TEST_LOG" ]; then echo "end" >> "$VOICE_TEST_LOG"; fi',
     ].join("\n"),
   );
-  tool("codex", `if [ "$1" = debug ]; then echo '${CATALOG}'; else echo "$@"; fi`);
+  // Codex and Gemini as their JSON events: the arguments said back, in a thread or session of
+  // their own naming; with VOICE_TEST_GONE, a conversation asked for isn't there.
+  tool(
+    "codex",
+    [
+      `if [ "$1" = debug ]; then echo '${CATALOG}'; exit 0; fi`,
+      'if [ "$2" = resume ] && [ -n "$VOICE_TEST_GONE" ]; then echo "Error: thread/resume failed: no rollout found for thread id $3" >&2; exit 1; fi',
+      `echo '{"type":"thread.started","thread_id":"codex-thread-1"}'`,
+      `echo '{"type":"item.started","item":{"type":"command_execution"}}'`,
+      'printf \'{"type":"item.completed","item":{"type":"agent_message","text":"%s"}}\\n\' "$*"',
+      `echo '{"type":"turn.completed"}'`,
+    ].join("\n"),
+  );
+  tool(
+    "gemini",
+    [
+      'case "$*" in *--resume*) if [ -n "$VOICE_TEST_GONE" ]; then echo "Invalid session identifier" >&2; exit 1; fi;; esac',
+      `echo '{"type":"init","session_id":"gemini-session-1"}'`,
+      'printf \'{"type":"message","role":"assistant","content":"%s","delta":true}\\n\' "$(echo "$*" | sed "s/.*-o/-o/")"',
+      `echo '{"type":"result","status":"success"}'`,
+    ].join("\n"),
+  );
   process.env.PATH = `${bin}${path.delimiter}${was ?? ""}`;
 });
 afterAll(() => {
@@ -55,7 +76,8 @@ afterAll(() => {
 
 const run = async (answer: unknown) => {
   let got = "";
-  for await (const s of answer as AsyncIterable<string>) got += s;
+  for await (const s of answer as AsyncIterable<string | { kind: string; text?: string }>)
+    got += typeof s === "string" ? s : (s.text ?? "");
   return got.trim();
 };
 const signal = new AbortController().signal;
@@ -124,7 +146,40 @@ posix("Codex as the agent", () => {
         effort: "high",
       }),
     );
-    expect(said).toBe("exec -m fast-one -c model_reasoning_effort=high -");
+    expect(said).toBe("exec --json -m fast-one -c model_reasoning_effort=high -");
+  });
+
+  it("goes on in the thread Codex named, and begins again when it's gone", async () => {
+    const codex = await codexAgent();
+    const turn = { signal, messages: [], conversationId: "c" };
+    expect(await run(codex.agent("hi", turn))).toBe("exec --json -");
+    expect(await run(codex.agent("again", turn))).toBe("exec resume codex-thread-1 --json -");
+    process.env.VOICE_TEST_GONE = "1";
+    try {
+      expect(await run(codex.agent("and again", turn))).toBe("exec --json -");
+    } finally {
+      delete process.env.VOICE_TEST_GONE;
+    }
+    expect(await run(codex.agent("hi", { ...turn, conversationId: "other" }))).toBe(
+      "exec --json -",
+    );
+  });
+});
+
+posix("Gemini as the agent", () => {
+  it("goes on in the session Gemini named, and begins again when it's gone", async () => {
+    const agents = await installedAgents();
+    const gemini = agents.find((a) => a.id === "gemini");
+    if (!gemini) throw new Error("no gemini");
+    const turn = { signal, messages: [], conversationId: "c" };
+    expect(await run(gemini.agent("hi", turn))).toBe("-o stream-json");
+    expect(await run(gemini.agent("again", turn))).toBe("-o stream-json --resume gemini-session-1");
+    process.env.VOICE_TEST_GONE = "1";
+    try {
+      expect(await run(gemini.agent("and again", turn))).toBe("-o stream-json");
+    } finally {
+      delete process.env.VOICE_TEST_GONE;
+    }
   });
 });
 
@@ -173,6 +228,24 @@ posix("Claude Code's session over a conversation", () => {
     delete process.env.VOICE_TEST_NOSESSION;
     expect(said).toContain("--session-id");
     expect(said).not.toContain("couldn't answer");
+  });
+
+  it("goes on in the session Claude says it kept", async () => {
+    writeFileSync(log, "");
+    process.env.VOICE_TEST_LOG = log;
+    process.env.VOICE_TEST_SLEEP = "0";
+    process.env.VOICE_TEST_STREAM = "1";
+    process.env.VOICE_TEST_OWNID = "claude-own-id";
+    try {
+      const claude = claudeCodeAgent({ startAhead: false });
+      const turn = { signal, messages: [], conversationId: "c" };
+      await run(claude.agent("first", turn));
+      await run(claude.agent("second", turn));
+      expect(readFileSync(log, "utf8")).toContain("--resume claude-own-id");
+    } finally {
+      delete process.env.VOICE_TEST_STREAM;
+      delete process.env.VOICE_TEST_OWNID;
+    }
   });
 
   it("runs one turn at a time: the second waits for the first to end", async () => {
