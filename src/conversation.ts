@@ -20,10 +20,12 @@ import {
   madeUp,
   ownWords,
   said,
+  saidSince,
   scrap,
   sentencesIn,
   spokenText,
   words,
+  type SaidSentence,
 } from "./text.ts";
 import { replyOf } from "./answer.ts";
 import {
@@ -74,6 +76,11 @@ const NEWS_QUIET_MS = 1500;
 const IDLE_OFF_MS = 300_000;
 /** How much of the recording is heard when checking whether the person is talking over a reply. */
 const OVER_TAIL_S = 4;
+/**
+ * Before that tail, how much more of the reply may still be in it: the recording's lag, the
+ * room, and each word's time guessed from how far into its sentence it is.
+ */
+const ECHO_SLACK_MS = 1500;
 /** The voice while the person may be talking over it, of its full loudness. */
 const DUCKED = 0.3;
 /** How loud a chime is: under the voice, never startling. */
@@ -128,6 +135,8 @@ export class Conversation {
   /** The answer being followed, and how to stop its work. */
   private answer: AbortController | null = null;
   private replyText = "";
+  /** The reply's sentences as their sound played: what can be coming back into the microphone. */
+  private saidAt: SaidSentence[] = [];
   private replyRest = "";
   private replyDone = true;
   private queue: string[] = [];
@@ -1283,6 +1292,7 @@ export class Conversation {
       node.buffer = sound;
       node.connect(this.out ?? ctx.destination);
       const began = ctx.currentTime;
+      const said: SaidSentence = { text, from: 0, to: 0 };
       const timer = progress
         ? setInterval(() => {
             progress(Math.min(1, (ctx.currentTime - began) / sound.duration));
@@ -1290,12 +1300,21 @@ export class Conversation {
         : null;
       node.onended = () => {
         if (timer) clearInterval(timer);
+        // Cut off: what it had not reached was never said.
+        if (ofReply) said.to = Math.min(said.to, performance.now());
         if (this.playing === node) this.playing = null;
         resolve();
       };
       if (!ofReply) this.aside = node;
       if (ofReply) this.playing = node;
       node.start();
+      if (ofReply) {
+        // Only the last half minute of it is ever asked about.
+        const at = performance.now();
+        said.from = at;
+        said.to = at + sound.duration * 1000;
+        this.saidAt = [...this.saidAt.filter((s) => s.to > at - 30_000), said];
+      }
       if (ofReply) this.event({ kind: "speaking", text, at: Date.now() });
       if (ofReply && !this.timing.has("sound")) {
         this.timing.mark("sound", performance.now());
@@ -1333,10 +1352,13 @@ export class Conversation {
     void this.hear(true, OVER_TAIL_S).then((heard) => {
       this.checking = false;
       if (turn !== this.speakingTurn || this.state.phase !== "speaking") return;
+      // Their words against what was said while the sound heard was recorded, not the whole
+      // reply: a question about what it said uses its words.
+      const echo = saidSince(this.saidAt, now - OVER_TAIL_S * 1000 - ECHO_SLACK_MS);
       // A word of their own, though not enough to stop it: they may be starting as it ends.
       const listening = { backchannels: this.o.turnTaking?.backchannels ?? [] };
-      if (ownWords(heard, this.replyText, listening).length) this.ownAt = performance.now();
-      if (!interrupts(heard, this.replyText, listening)) return;
+      if (ownWords(heard, echo, listening).length) this.ownAt = performance.now();
+      if (!interrupts(heard, echo, listening)) return;
       // They are talking: it stops, and what they have said so far opens their turn. Only this
       // stretch of it: an "okay" said earlier that stopped nothing isn't part of what they say now.
       this.keepFrom = this.wordsFrom(now);

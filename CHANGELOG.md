@@ -5,8 +5,14 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+## 1.3.1 (2026-12-21)
+
 ### Fixed
 
+- A question about something the reply said ("what's in the scope?") stops the reply. Words
+  heard over a reply were checked against the whole reply, so a question that used its words
+  counted as its echo. They are checked now only against what it said in the last few seconds,
+  the only part that can still be coming back into the microphone.
 - `serveStdio` answers only the engine's own calls: a line asking for `constructor` or another
   name every object has reached it, instead of "No such call."
 

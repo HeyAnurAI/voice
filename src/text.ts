@@ -218,6 +218,27 @@ export function ownWords(
   return own.filter((w) => !BACKCHANNEL.has(w));
 }
 
+/** A sentence of the reply as it was said: when its sound started, and when it ended or will. */
+export type SaidSentence = { text: string; from: number; to: number };
+
+/**
+ * The words of the reply said since `since`, each placed in its sentence by how far into it it
+ * is: only these can be coming back into the microphone. Against the whole reply, a question
+ * about what it said ("what's in the scope?") was all the reply's own words, and stopped nothing.
+ */
+export function saidSince(sentences: readonly SaidSentence[], since: number): string {
+  const out: string[] = [];
+  for (const s of sentences) {
+    if (s.to < since) continue;
+    const length = Math.max(1, s.text.length);
+    for (const m of s.text.matchAll(/\S+/g)) {
+      const end = s.from + ((s.to - s.from) * ((m.index ?? 0) + m[0].length)) / length;
+      if (end >= since) out.push(m[0]);
+    }
+  }
+  return out.join(" ");
+}
+
 /**
  * Whether what was heard over a reply stops it. `backchannels`: more of what people say while
  * listening, which never does (`BACKCHANNELS` has the usual ones).
