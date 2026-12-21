@@ -31,6 +31,9 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ### Changed
 
+- The testing kit's `timeline` gives each event's time since the start as `sinceStartMs`. It
+  was `ms`, which hid the `ms` of a `turn`, `hearing`, `words` or `ended` event: a test reading
+  `timeline` times needs `sinceStartMs` now.
 - The README installs with `--ignore-scripts`: onnxruntime-node's install script only fetches
   GPU libraries on Linux that voice doesn't use, and npm warned about it.
 
