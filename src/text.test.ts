@@ -57,12 +57,40 @@ describe("a conversation's words", () => {
     expect(interrupts("okay wait", reply)).toBe(true);
     // "It" is a word of theirs like any other: "fold it" is two.
     expect(interrupts("Fold it.", reply)).toBe(true);
-    // Heard enough: "it" is in most replies, so "got it" stops it as a whole.
+    // "Got it" and "understood" are listening, not stopping: the reply goes on (it had stopped).
     const withIt = "It moved under Marketing, and it is marked high priority.";
-    expect(interrupts("Okay, got it.", withIt)).toBe(true);
-    expect(interrupts("Understood.", withIt)).toBe(true);
-    // Unless the reply says it, and it is leaking back.
-    expect(interrupts("got it", "Got it, I'll move it now.")).toBe(false);
+    expect(interrupts("Okay, got it.", withIt)).toBe(false);
+    expect(interrupts("Understood.", withIt)).toBe(false);
+    // "That's enough" still stops it.
+    expect(interrupts("That's enough, thanks.", withIt)).toBe(true);
+  });
+
+  it("goes on through what people say while listening, however many words, in any language", () => {
+    const reply = "The launch has two risks. The first is the waitlist email, out on Monday.";
+    for (const line of [
+      "Mm-hmm.",
+      "Uh-huh.",
+      "I see.",
+      "Oh, I see.",
+      "Yeah, sounds good.",
+      "That's true.",
+      "Fair enough.",
+      "Of course.",
+      "Makes sense.",
+      "Sí, claro.",
+      "Oui, d'accord.",
+      "Ja, genau.",
+      "Va bene.",
+      "Tá bom.",
+    ])
+      expect(interrupts(line, reply), line).toBe(false);
+    // A listening word with words of their own is theirs: it stops.
+    expect(interrupts("Yeah, but what about engineering?", reply)).toBe(true);
+    expect(interrupts("I see, go back to pricing.", reply)).toBe(true);
+    expect(interrupts("No.", reply)).toBe(true);
+    // An app's own: "roger that" goes on where it says so.
+    expect(interrupts("Roger that.", reply)).toBe(true);
+    expect(interrupts("Roger that.", reply, { backchannels: ["roger that", "roger"] })).toBe(false);
   });
 
   it("puts a misheard box name right from the map, and leaves ordinary words alone", () => {
