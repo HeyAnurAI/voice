@@ -495,3 +495,52 @@ describe("ending a turn by its sound", () => {
     }
   }, 30_000);
 });
+
+describe("a turn let go of", () => {
+  // The captions heard words, the turn's own hearing none: it isn't asked, and says why.
+  it(
+    "says a turn was dropped, with what the captions and the hearing heard",
+    { timeout: 30_000 },
+    async () => {
+      const src = new AudioContext({ sampleRate: 48_000 });
+      const dest = src.createMediaStreamDestination();
+      const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = () => Promise.resolve(dest.stream);
+      const events: ConversationEvent[] = [];
+      let asked = 0;
+      const conv = new Conversation({
+        engine: {
+          hear: (_pcm, { turn }) => Promise.resolve(turn ? "" : "tell me about it"),
+          speak: () => Promise.resolve(quiet(0.2)),
+        },
+        agent: () => {
+          asked++;
+          return "Sure.";
+        },
+        fillers: false,
+        onEvent: (e) => events.push(e),
+      });
+      open = conv;
+      try {
+        await conv.start();
+        const n = Math.round(src.sampleRate * 1.5);
+        const buf = src.createBuffer(1, n, src.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < n; i++) d[i] = 0.3 * Math.sin((2 * Math.PI * 220 * i) / src.sampleRate);
+        const node = src.createBufferSource();
+        node.buffer = buf;
+        node.connect(dest);
+        node.start();
+        await until(() => events.some((e) => e.kind === "dropped"), 15_000);
+        expect(events.find((e) => e.kind === "dropped")).toMatchObject({
+          caption: "tell me about it",
+          heard: "",
+          why: "no words",
+        });
+        expect(asked).toBe(0);
+      } finally {
+        navigator.mediaDevices.getUserMedia = real;
+      }
+    },
+  );
+});

@@ -1,4 +1,5 @@
 import { mkdtempSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -303,5 +304,38 @@ describe("starting", () => {
       port: 0,
     });
     await expect.poll(() => warmed).toBe(1);
+  });
+});
+
+describe("the run's log", () => {
+  it("keeps the page's events, each line asked and how it was answered", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "voice-runlog-"));
+    open = await serve({ engine: engine(), port: 0, agent: () => "", log: dir });
+    const at = base(open);
+    expect(open.log).toContain(dir);
+    await post(`${at}log`, {
+      events: [{ kind: "dropped", caption: "tell me", heard: "", why: "no words", at: 1 }],
+    });
+    const res = await post(`${at}agent`, { line: "hello" });
+    await res.text();
+    const lines = async () =>
+      (await readFile(open?.log ?? "", "utf8").catch(() => ""))
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => JSON.parse(l) as Record<string, unknown>);
+    await expect
+      .poll(async () => (await lines()).map((l) => l.what))
+      .toEqual(["serving", "page", "asked", "answered"]);
+    const all = await lines();
+    expect(all[1]).toMatchObject({ kind: "dropped", why: "no words" });
+    expect(all[2]).toMatchObject({ line: "hello", agent: "agent" });
+    // Nothing came back: said so, not taken for a reply.
+    expect(all[3]).toMatchObject({ ended: "empty", chars: 0 });
+  });
+
+  it("keeps none with log: false", async () => {
+    open = await serve({ engine: engine(), port: 0, log: false });
+    expect(open.log).toBeNull();
   });
 });
