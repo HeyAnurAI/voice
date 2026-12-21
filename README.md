@@ -25,22 +25,29 @@ console.log(`Talk at ${server.url}`);
 ```
 
 It works in the browser, in Electron and in Node; [A server](#a-server) and
-[A conversation](#a-conversation) show how. `npx voice` is the same thing with a talk page and
-your coding agents already plugged in, to try it before you build on it.
+[A conversation](#a-conversation) show how. `npx @heyanurai/voice` is the same thing with a talk
+page and your coding agents already plugged in, to try it before you build on it.
 
 <img src="docs/console.png" alt="The talk console: a conversation with Claude Code, each reply's latency, and the agent, model, voice and device settings">
 
 ## Try it
 
 ```sh
-npm install @heyanurai/voice onnxruntime-node --ignore-scripts
-npx voice
+npx @heyanurai/voice
 ```
 
-The page opens in your browser; press Talk. Run `npx voice` in the folder you want the agent to
-work in. `--ignore-scripts` skips onnxruntime-node's install script, which only fetches GPU
-libraries on Linux that voice doesn't use, and the npm warning about it. To update:
-`npm install @heyanurai/voice@latest`; `npx voice` says when there's a newer version.
+Run it in the folder you want the agent to work in; the page opens in your browser, and you
+press Talk. Nothing is added to that folder. `npx @heyanurai/voice@latest` gets a newer version,
+and it says when there is one.
+
+To build on it, add it to your project (`pnpm add` in a pnpm project; npm can't install into one):
+
+```sh
+npm install @heyanurai/voice onnxruntime-node --ignore-scripts
+```
+
+`--ignore-scripts` skips onnxruntime-node's install script, which only fetches GPU libraries on Linux that voice
+doesn't use, and the npm warning about it.
 
 - **Who answers:** Claude Code, Codex and Gemini when they're installed, each with its model and
   effort (Claude Code starts on Haiku at low effort, about two seconds a reply), and Echo, which
