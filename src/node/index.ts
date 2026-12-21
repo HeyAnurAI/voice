@@ -25,6 +25,8 @@ export { phonon } from "./models/phonon.ts";
 export { silero } from "./models/silero.ts";
 export { smartTurn } from "./models/smart-turn.ts";
 export { firstOf } from "./first-of.ts";
+export { systemVoice } from "./models/system-voice.ts";
+export { SETUPS, setupBytes, type Setup } from "./setups.ts";
 export { engineCalls } from "./calls.ts";
 export { voiceCommands } from "./testing.ts";
 export { makeWavs, type MakeWavsOptions, type WavVoice } from "./wavs.ts";

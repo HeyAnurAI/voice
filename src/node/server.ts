@@ -9,12 +9,7 @@ import type { Agent, Message } from "../conversation.ts";
 import { echoAgent, type AgentChoice } from "./agents.ts";
 import { engineCalls } from "./calls.ts";
 import { VoiceEngine } from "./engine.ts";
-import { appleSpeech } from "./models/apple.ts";
-import { moonshine } from "./models/moonshine.ts";
-import { parakeet } from "./models/parakeet.ts";
-import { phonon } from "./models/phonon.ts";
-import { silero } from "./models/silero.ts";
-import { smartTurn } from "./models/smart-turn.ts";
+import { partsFor, type Setup } from "./setups.ts";
 
 export type ServeOptions = {
   /** What answers each line. Says back what it heard when neither this nor `agents` is given. */
@@ -45,18 +40,14 @@ export type VoiceServer = {
 };
 
 /**
- * The engine with the models that come with this package, each role's others offered
- * too (Apple speech on a Mac); `dir` as `VoiceEngine` takes it.
+ * The engine with the models that come with this package: the `setup`'s (all of them by
+ * default), with every other part offered too (Apple speech on a Mac, the computer's own
+ * voice); `dir` as `VoiceEngine` takes it.
  */
-export function defaultEngine(options: { dir?: string } = {}): VoiceEngine {
+export function defaultEngine(options: { dir?: string; setup?: Setup } = {}): VoiceEngine {
   return new VoiceEngine({
     ...(options.dir ? { dir: options.dir } : {}),
-    ...(process.platform === "darwin" ? { choices: { hear: [appleSpeech()] } } : {}),
-    hear: moonshine(),
-    hearTurn: parakeet(),
-    speak: phonon(),
-    detect: silero(),
-    endTurn: smartTurn(),
+    ...partsFor(options.setup ?? "recommended"),
     app: "voice-server",
   });
 }
