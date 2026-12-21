@@ -1,13 +1,17 @@
 {
   "name": "add-voice",
+  "displayName": "Add Voice",
   "version": "1.0.0",
   "description": "Add voice conversations to your TypeScript app with @heyanurai/voice: speech models run locally, your LLM or agent answers.",
+  "icon": ".claude-plugin/icon.png",
   "author": {
     "name": "HeyAnurAI",
     "url": "https://github.com/HeyAnurAI"
   },
   "homepage": "https://github.com/HeyAnurAI/voice/blob/main/docs/add-voice.md",
   "repository": "https://github.com/HeyAnurAI/voice",
+  "privacyPolicyUrl": "https://github.com/HeyAnurAI/voice/blob/main/plugins/add-voice/README.md#what-it-sends-and-where",
+  "supportUrl": "https://github.com/HeyAnurAI/voice/issues",
   "license": "Apache-2.0",
   "keywords": ["voice", "speech", "voice-agent", "typescript", "electron"]
 }
