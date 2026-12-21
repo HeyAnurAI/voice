@@ -5,6 +5,8 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+## 1.2.1 (2026-12-21)
+
 ### Added
 
 - Recipes, `docs/recipes.md`, shipped in the package: whole examples with Claude, OpenAI, Ollama
