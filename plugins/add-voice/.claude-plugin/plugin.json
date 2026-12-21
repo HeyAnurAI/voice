@@ -1,5 +1,6 @@
 {
   "name": "add-voice",
+  "displayName": "Add Voice",
   "version": "1.0.0",
   "description": "Add voice conversations to your TypeScript app with @heyanurai/voice: speech models run locally, your LLM or agent answers.",
   "author": {
