@@ -71,6 +71,7 @@ type ClaudeLine = {
   is_error?: boolean;
   result?: string;
   errors?: string[];
+  session_id?: string;
 };
 
 /**
@@ -80,6 +81,7 @@ type ClaudeLine = {
  */
 async function* claudeReply(
   chunks: AsyncIterable<string | ReplyEvent>,
+  onSession: (id: string) => void = () => undefined,
 ): AsyncGenerator<ReplyEvent | string> {
   let rest = "";
   let wrote = false;
@@ -94,6 +96,7 @@ async function* claudeReply(
       if (one.trim()) yield `${one}\n`;
       return;
     }
+    if (typeof j.session_id === "string" && j.session_id) onSession(j.session_id);
     // A helper agent's words are its own, not the reply.
     if (j.type === "stream_event" && !j.parent_tool_use_id) {
       const e = j.event;
@@ -179,7 +182,6 @@ export function claudeCodeAgent(options: { cwd?: string; startAhead?: boolean } 
       async *[Symbol.asyncIterator]() {
         // One turn at a time in a session: Claude Code refuses a second run while one is on.
         const s = sessionOf(turn.conversationId);
-        const session = s.id;
         const before = s.queue;
         let done: () => void = () => undefined;
         s.queue = new Promise<void>((resolve) => (done = resolve));
@@ -202,17 +204,16 @@ export function claudeCodeAgent(options: { cwd?: string; startAhead?: boolean } 
               ahead?.command === command && ahead.run.waiting()
                 ? ahead.run
                 : startCommand(command, options);
-            return claudeReply(last.ask(said, turn.signal));
+            // Gone on in the session Claude says it kept, should that not be the one it was given.
+            return claudeReply(last.ask(said, turn.signal), (id) => (s.id = id));
           };
           // The session counts as begun once a run starts: one stopped mid-answer has made it,
           // and naming it again would be refused as in use.
           const resume = s.started;
           s.started = true;
           let first = true;
-          for await (const chunk of run(
-            resume ? `--resume ${session}` : `--session-id ${session}`,
-          )) {
-            // Stopped before Claude made the session at all: begin it now, rather than fail.
+          for await (const chunk of run(resume ? `--resume ${s.id}` : `--session-id ${s.id}`)) {
+            // Not there (stopped before Claude made it, or not kept): begin a new one, rather than fail.
             if (
               first &&
               resume &&
@@ -220,7 +221,8 @@ export function claudeCodeAgent(options: { cwd?: string; startAhead?: boolean } 
               chunk.kind === "error" &&
               /No conversation found/i.test(chunk.message)
             ) {
-              for await (const again of run(`--session-id ${session}`)) yield again;
+              s.id = randomUUID();
+              for await (const again of run(`--session-id ${s.id}`)) yield again;
               return;
             }
             first = false;
@@ -231,7 +233,7 @@ export function claudeCodeAgent(options: { cwd?: string; startAhead?: boolean } 
           void (ran ? ran.ended : Promise.resolve(null)).then(() => {
             // The next line's run, begun now: it waits for its line, started.
             if (ran && options.startAhead !== false && !s.ahead) {
-              const command = commandFor(`--resume ${session}`, model, effort);
+              const command = commandFor(`--resume ${s.id}`, model, effort);
               const run = startCommand(command, options);
               const timer = setTimeout(() => {
                 if (s.ahead?.run === run) s.ahead = null;
@@ -285,6 +287,138 @@ async function codexModels(): Promise<AgentModel[]> {
   }
 }
 
+/** A tool's JSON events, a line each, read as they come; a line that isn't one is said as written. */
+async function* eventLines(
+  chunks: AsyncIterable<string | ReplyEvent>,
+  read: (event: Record<string, unknown>) => Iterable<ReplyEvent | string>,
+): AsyncGenerator<ReplyEvent | string> {
+  let rest = "";
+  const one = function* (line: string): Generator<ReplyEvent | string> {
+    let j: unknown = null;
+    try {
+      j = JSON.parse(line);
+    } catch {
+      // Not an event.
+    }
+    if (j && typeof j === "object" && typeof (j as { type?: unknown }).type === "string")
+      yield* read(j as Record<string, unknown>);
+    else if (line.trim()) yield `${line}\n`;
+  };
+  for await (const chunk of chunks) {
+    if (typeof chunk !== "string") {
+      yield chunk;
+      continue;
+    }
+    rest += chunk;
+    for (let at = rest.indexOf("\n"); at >= 0; at = rest.indexOf("\n")) {
+      yield* one(rest.slice(0, at));
+      rest = rest.slice(at + 1);
+    }
+  }
+  yield* one(rest);
+}
+
+type Said = (event: Record<string, unknown>, kept: (id: string) => void) => Iterable<ReplyEvent>;
+
+/**
+ * A command-line agent that keeps its own conversation: the first line starts one, and each
+ * line after goes on in it, by the id the tool itself reported. One turn at a time in a
+ * conversation; one the tool can't find any more is begun again, rather than failing.
+ */
+function rememberingAgent(o: {
+  /** The command for a line: going on in `resume` when given, else a new conversation. */
+  command: (resume: string | null, model?: string, effort?: string) => string;
+  /** Its events as the reply, `kept` given the conversation's id when the tool says it. */
+  said: Said;
+  /** What the tool says when the conversation to go on in isn't there. */
+  gone: RegExp;
+  cwd?: string;
+}): Agent {
+  const conversations = new Map<string, { id: string | null; queue: Promise<void> }>();
+  return (line, turn) => ({
+    async *[Symbol.asyncIterator]() {
+      let c = conversations.get(turn.conversationId);
+      if (!c) conversations.set(turn.conversationId, (c = { id: null, queue: Promise.resolve() }));
+      const it = c;
+      const before = it.queue;
+      let done: () => void = () => undefined;
+      it.queue = new Promise<void>((resolve) => (done = resolve));
+      let last: CommandRun | null = null;
+      try {
+        await before;
+        if (turn.signal.aborted) return;
+        const model = safe(turn.model);
+        const effort = safe(turn.effort);
+        const run = (resume: string | null) => {
+          last = startCommand(o.command(resume, model, effort), o.cwd ? { cwd: o.cwd } : {});
+          return eventLines(last.ask(`${line}\n`, turn.signal), (e) =>
+            o.said(e, (id) => (it.id = id)),
+          );
+        };
+        const resume = it.id;
+        let first = true;
+        for await (const chunk of run(resume)) {
+          if (
+            first &&
+            resume &&
+            typeof chunk !== "string" &&
+            chunk.kind === "error" &&
+            o.gone.test(chunk.message)
+          ) {
+            it.id = null;
+            for await (const again of run(null)) yield again;
+            return;
+          }
+          first = false;
+          yield chunk;
+        }
+      } finally {
+        const ran = last as CommandRun | null;
+        void (ran ? ran.ended : Promise.resolve(null)).then(() => done());
+      }
+    },
+  });
+}
+
+/** Codex's events as the reply: its messages, each tool as a step, the thread it kept. */
+const codexSaid: Said = function* (e, kept) {
+  const item = (e.item ?? {}) as { type?: string; text?: string };
+  if (e.type === "thread.started" && typeof e.thread_id === "string") kept(e.thread_id);
+  else if (
+    e.type === "item.started" &&
+    item.type &&
+    item.type !== "agent_message" &&
+    item.type !== "reasoning"
+  )
+    yield { kind: "step", label: item.type.replace(/_/g, " ") };
+  else if (e.type === "item.completed" && item.type === "agent_message" && item.text)
+    yield { kind: "text", text: `${item.text} ` };
+  else if (e.type === "turn.failed")
+    yield {
+      kind: "error",
+      message:
+        (e.error as { message?: string } | undefined)?.message ?? "it stopped with an error.",
+    };
+  else if (e.type === "turn.completed") yield { kind: "done" };
+};
+
+/** Gemini's events as the reply: its words as written, each tool as a step, the session it kept. */
+const geminiSaid: Said = function* (e, kept) {
+  if (e.type === "init" && typeof e.session_id === "string") kept(e.session_id);
+  else if (e.type === "message" && e.role === "assistant" && typeof e.content === "string")
+    yield { kind: "text", text: e.content };
+  else if (e.type === "tool_use")
+    yield { kind: "step", ...(typeof e.tool_name === "string" ? { label: e.tool_name } : {}) };
+  else if (e.type === "result")
+    yield e.status === "error"
+      ? {
+          kind: "error",
+          message:
+            (e.error as { message?: string } | undefined)?.message ?? "it stopped with an error.",
+        }
+      : { kind: "done" };
+};
+
 /** Codex as the agent, on the models its catalog lists; the first at low effort to begin with. */
 export async function codexAgent(options: { cwd?: string } = {}): Promise<AgentChoice> {
   const models = await codexModels();
@@ -292,7 +426,7 @@ export async function codexAgent(options: { cwd?: string } = {}): Promise<AgentC
   return {
     id: "codex",
     label: "Codex",
-    about: "codex exec",
+    about: "codex exec · remembers this conversation",
     models,
     ...(first
       ? {
@@ -302,17 +436,19 @@ export async function codexAgent(options: { cwd?: string } = {}): Promise<AgentC
           },
         }
       : {}),
-    agent: (line, turn) => {
-      const model = safe(turn.model);
-      const effort = safe(turn.effort);
-      const command = [
-        "codex exec",
-        ...(model ? [`-m ${model}`] : []),
-        ...(effort ? [`-c model_reasoning_effort=${effort}`] : []),
-        "-",
-      ].join(" ");
-      return commandAgent(command, options)(line, turn);
-    },
+    agent: rememberingAgent({
+      command: (resume, model, effort) =>
+        [
+          resume ? `codex exec resume ${resume}` : "codex exec",
+          "--json",
+          ...(model ? [`-m ${model}`] : []),
+          ...(effort ? [`-c model_reasoning_effort=${effort}`] : []),
+          "-",
+        ].join(" "),
+      said: codexSaid,
+      gone: /no rollout found|thread not found|session not found/i,
+      ...options,
+    }),
   };
 }
 
@@ -344,8 +480,17 @@ export async function installedAgents(options: { cwd?: string } = {}): Promise<A
     found.push({
       id: "gemini",
       label: "Gemini",
-      about: "gemini -p",
-      agent: commandAgent(`gemini -p ${JSON.stringify(BY_VOICE)}`, options),
+      about: "gemini -p · remembers this conversation",
+      agent: rememberingAgent({
+        command: (resume) =>
+          [
+            `gemini -p ${JSON.stringify(BY_VOICE)} -o stream-json`,
+            ...(resume ? [`--resume ${resume}`] : []),
+          ].join(" "),
+        said: geminiSaid,
+        gone: /Invalid session identifier|No previous sessions found|--list-sessions/i,
+        ...options,
+      }),
     });
   return [...found, echoAgent];
 }
