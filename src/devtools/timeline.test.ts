@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ConversationEvent, Message } from "../conversation.ts";
+import type { ConversationEvent, Message } from "../types.ts";
 import { isRecording, summaryOf, Timeline, type DevtoolsTurn } from "./timeline.ts";
 
 const msg = (id: number, role: Message["role"], text: string, more: Partial<Message> = {}) =>

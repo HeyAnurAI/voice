@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Conversation, type Agent, type ConversationEvent } from "../conversation.ts";
+import { Conversation } from "../conversation.ts";
+import type { Agent, ConversationEvent } from "../types.ts";
 import { mountDevtools, type Devtools } from "./index.ts";
 import { TAG, type DevtoolsElement } from "./panel.ts";
 import { isRecording } from "./timeline.ts";

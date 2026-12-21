@@ -3,7 +3,8 @@
  * conversation turn by turn. Rows like a network tab's, a waterfall per turn on one scale,
  * every event, and the conversation as JSON to copy, save and open again.
  */
-import type { Conversation, ConversationEvent, ConversationState } from "../conversation.ts";
+import type { Conversation } from "../conversation.ts";
+import type { ConversationEvent, ConversationState } from "../types.ts";
 import type { LocalCommand } from "../local.ts";
 import { logoSvg } from "../logo.ts";
 import { STYLES } from "./styles.ts";
