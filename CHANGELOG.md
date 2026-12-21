@@ -10,6 +10,9 @@ before 1.0, a minor release may change the interface, and says how here.
 - The talk console's model pickers close when clicked away from: they were rebuilt every
   second, even while open. A model getting ready says "loading", not "not ready", which now
   means it failed (and says why).
+- A model picker's label keeps up once the model is ready ("Phonon 31M · loading" stayed until a
+  reload): the console asks for the models until every part is ready, and changes a picker's
+  words in place, even while it is in use.
 
 ### Added
 

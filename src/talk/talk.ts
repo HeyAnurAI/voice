@@ -419,8 +419,6 @@ function renderModels(models: Models, now: EngineStatus | null): void {
   for (const role of ROLES) {
     const r: RoleModels = models[role];
     const select = $<HTMLSelectElement>(`model-${role}`);
-    // Not while it is open or in use: options replaced under an open list leave it stuck open.
-    if (document.activeElement === select) continue;
     const failed = now?.errors[role];
     const rows = r.options.map((o) => {
       const chosen = o.name === r.chosen;
@@ -449,8 +447,23 @@ function renderModels(models: Models, now: EngineStatus | null): void {
       rows.push({ value: "", selected: r.chosen === null, title: "", text: NONE[role] ?? "None" });
     const shown = JSON.stringify(rows);
     if (shownModels.get(role) === shown) continue;
+    // The same choices: their words change in place. Options replaced under an open list leave
+    // it stuck open, so they are swapped only when the choices themselves change, and not while
+    // the list is in use.
+    const same =
+      select.options.length === rows.length &&
+      rows.every((row, i) => select.options[i]?.value === row.value);
+    if (same) {
+      rows.forEach((row, i) => {
+        const option = select.options[i];
+        if (!option) return;
+        if (option.text !== row.text) option.text = row.text;
+        if (option.title !== row.title) option.title = row.title;
+        if (row.selected && !option.selected) option.selected = true;
+      });
+    } else if (document.activeElement === select) continue;
+    else select.replaceChildren(...rows.map(({ text, ...props }) => el("option", props, text)));
     shownModels.set(role, shown);
-    select.replaceChildren(...rows.map(({ text, ...props }) => el("option", props, text)));
   }
   const chosen = ROLES.map((role) =>
     models[role].options.find((o) => o.name === models[role].chosen),
@@ -703,7 +716,12 @@ async function refresh(): Promise<void> {
       : parts.speak !== "ready"
         ? `Replies shown, not said${errors.speak ? `: ${errors.speak}` : ""}`
         : "Models ready";
-  if (getting || !models) models = await engine.models().catch(() => models);
+  // Asked again until every part is ready: one warming up (Phonon's first word) isn't "getting".
+  // Then once more: what the pickers last showed may still say "loading".
+  const settling = Object.values(parts).some((p) => p !== "ready");
+  const stale =
+    !models || ROLES.some((r) => models?.[r].chosen !== null && models?.[r].state !== "ready");
+  if (settling || stale) models = await engine.models().catch(() => models);
   if (models) renderModels(models, now);
 }
 void loadVoices();
