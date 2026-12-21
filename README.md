@@ -26,7 +26,7 @@ console.log(`Talk at ${server.url}`);
 
 It works in the browser, in Electron and in Node; [A server](#a-server) and
 [A conversation](#a-conversation) show how, and [Adding voice to an app](docs/add-voice.md) is
-the short path for a coding agent: it ships in the package too. `npx @heyanurai/voice` is the same thing with a talk
+the short path for a coding agent: it ships in the package too. [Recipes](docs/recipes.md) has whole examples: Claude, OpenAI, Ollama and the AI SDK as the agent, React, Next.js, push to talk, your own model. `npx @heyanurai/voice` is the same thing with a talk
 page and your coding agents already plugged in, to try it before you build on it.
 
 <img src="docs/console.png" alt="The talk console: a conversation with Claude Code, each reply's latency, and the agent, model, voice and device settings">

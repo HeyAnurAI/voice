@@ -1,7 +1,7 @@
 # Adding voice to an app with @heyanurai/voice
 
 For a coding agent (or a person) adding voice to a TypeScript app. The README has every option;
-this is the shortest correct path.
+this is the shortest correct path. [Recipes](recipes.md) has whole examples for Claude, OpenAI, Ollama, the AI SDK, React and Next.js.
 
 ## What it does
 
