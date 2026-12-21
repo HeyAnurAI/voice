@@ -388,7 +388,13 @@ describe("switching voice off", () => {
   it("lets go of every part, and drops this run's own note", async () => {
     const dir = dirOf();
     let closed = 0;
-    const closing = { ...part("hear"), close: () => Promise.resolve(void closed++) };
+    const closing = {
+      ...part("hear"),
+      close: () => {
+        closed++;
+        return Promise.resolve();
+      },
+    };
     const one = new VoiceEngine({ dir, hear: closing, speak: part("speak") });
     const two = new VoiceEngine({ dir, hear: part("hear"), speak: part("speak") });
     await one.setOn(true);

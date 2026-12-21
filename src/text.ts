@@ -232,7 +232,7 @@ export function saidSince(sentences: readonly SaidSentence[], since: number): st
     if (s.to < since) continue;
     const length = Math.max(1, s.text.length);
     for (const m of s.text.matchAll(/\S+/g)) {
-      const end = s.from + ((s.to - s.from) * ((m.index ?? 0) + m[0].length)) / length;
+      const end = s.from + ((s.to - s.from) * (m.index + m[0].length)) / length;
       if (end >= since) out.push(m[0]);
     }
   }

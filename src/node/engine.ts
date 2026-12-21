@@ -516,7 +516,7 @@ export class VoiceEngine {
         part?.ready({
           dir: this.dir,
           fetching: () => undefined,
-          ...(part ? { signal: this.fetchSignal(part) } : {}),
+          signal: this.fetchSignal(part),
         }),
       );
       if (part === this.speech) this.speechReady = !!part && !this.stop.signal.aborted;

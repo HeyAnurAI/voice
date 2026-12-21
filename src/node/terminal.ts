@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
  * none; plain text when piped or in CI logs.
  */
 export function styler(out: NodeJS.WriteStream = process.stdout) {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-conversion -- piped, out has no isTTY
   const on = !!out.isTTY && !process.env.NO_COLOR && process.env.TERM !== "dumb";
   const c = (code: string) => (s: string) => (on ? `\x1b[${code}m${s}\x1b[0m` : s);
   return {
@@ -31,7 +32,7 @@ export function openBrowser(url: string): void {
         ? ["cmd", ["/c", "start", "", url]]
         : ["xdg-open", [url]];
   try {
-    const child = spawn(program, args as string[], {
+    const child = spawn(program, args, {
       stdio: "ignore",
       detached: true,
       windowsHide: true,

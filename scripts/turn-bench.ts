@@ -169,7 +169,7 @@ async function play(clip: Clip, method: Method): Promise<Result> {
   const heardBy = new Heard();
   const listener = vad.listener(at);
   let framesTaken = 0;
-  let waiting: number[] = [];
+  const waiting: number[] = [];
   let asking = false;
   let given = 0;
 
@@ -366,4 +366,4 @@ for (const m of methods) {
   });
   console.log(`| ${m.name} | ${cells.join(" | ")} |`);
 }
-await Promise.all([vad, quick, sure, ending].map((p) => p.close?.()));
+await Promise.all([vad, quick, sure, ending].map((p) => p.close?.() ?? Promise.resolve()));

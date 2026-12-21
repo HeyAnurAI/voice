@@ -298,7 +298,13 @@ describe("starting", () => {
     open = await serve({
       engine: new VoiceEngine({
         dir: path.join(mkdtempSync(path.join(tmpdir(), "voice-server-")), "voice"),
-        hear: { ...hearing, warm: () => Promise.resolve(void warmed++) },
+        hear: {
+          ...hearing,
+          warm: () => {
+            warmed++;
+            return Promise.resolve();
+          },
+        },
         speak: speaking,
       }),
       port: 0,

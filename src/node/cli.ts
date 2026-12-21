@@ -178,6 +178,7 @@ if (later)
     `${look.yellow(`A newer ${pkg.name} is out: ${later} (you have ${pkg.version}).`)}\n` +
       `Update with: ${look.bold(`npm install ${pkg.name}@latest`)}\n`,
   );
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-conversion -- piped, stdout has no isTTY
 const opening = !!process.stdout.isTTY && !values["no-open"] && !process.env.CI;
 process.stdout.write(
   `\n  ${look.bold("Talk at")}  ${look.link(server.url)}${opening ? look.dim("  (opening in your browser)") : ""}\n` +

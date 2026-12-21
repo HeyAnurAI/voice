@@ -42,7 +42,6 @@ import {
   turnWait,
 } from "./turn-end.ts";
 import type {
-  Agent,
   AudioDevice,
   ConversationEvent,
   ConversationOptions,
@@ -212,6 +211,7 @@ export class Conversation {
 
   constructor(private readonly o: ConversationOptions) {
     this.id =
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a page served over plain http has no crypto.randomUUID
       globalThis.crypto?.randomUUID?.() ??
       `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
     this.fillers = o.fillers === false ? [] : (o.fillers ?? FILLERS);
@@ -352,6 +352,7 @@ export class Conversation {
   }
 
   private async applySink(): Promise<void> {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- it adds setSinkId, which the DOM types lack
     const ctx = this.ctx as (AudioContext & { setSinkId?: (id: string) => Promise<void> }) | null;
     await ctx?.setSinkId?.(this.sink ?? "").catch(() => undefined);
   }

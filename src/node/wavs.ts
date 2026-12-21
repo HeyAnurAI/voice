@@ -42,7 +42,7 @@ export async function makeWavs({
   const taken = new Set<string>();
   for (const line of lines) {
     const pieces = line.split(/\s*(?:…|\.\.\.)\s*/);
-    let pcm: Int16Array<ArrayBufferLike> = new Int16Array(0);
+    let pcm: Int16Array = new Int16Array(0);
     let rate = RATE;
     for (let i = 0; i < pieces.length; i++) {
       const text = pieces[i]?.trim() ?? "";
@@ -70,7 +70,7 @@ export async function makeWavs({
   return files;
 }
 
-type Said = { pcm: Int16Array<ArrayBufferLike>; rate: number };
+type Said = { pcm: Int16Array; rate: number };
 type Say = (text: string, around: { before: string; after: string }) => Promise<Said>;
 
 async function sayer(by: WavVoice): Promise<Say> {
@@ -106,7 +106,7 @@ async function sayer(by: WavVoice): Promise<Say> {
   return async (text) => {
     const pieces: Uint8Array[] = [];
     await part.speak(text, { dir, piece: (wav) => pieces.push(wav), ...(voice ? { voice } : {}) });
-    let pcm: Int16Array<ArrayBufferLike> = new Int16Array(0);
+    let pcm: Int16Array = new Int16Array(0);
     let rate = RATE;
     for (const wav of pieces) {
       const read = readWav(wav);
@@ -152,7 +152,7 @@ export function readWav(wav: Uint8Array): Said {
 }
 
 /** 16-bit, one channel. */
-export function wavOf(pcm: Int16Array<ArrayBufferLike>, rate: number): Uint8Array {
+export function wavOf(pcm: Int16Array, rate: number): Uint8Array {
   const wav = new Uint8Array(44 + pcm.length * 2);
   const view = new DataView(wav.buffer);
   const text = (at: number, s: string) => {
@@ -174,7 +174,7 @@ export function wavOf(pcm: Int16Array<ArrayBufferLike>, rate: number): Uint8Arra
   return wav;
 }
 
-function join(a: Int16Array<ArrayBufferLike>, b: Int16Array<ArrayBufferLike>): Int16Array {
+function join(a: Int16Array, b: Int16Array): Int16Array {
   const all = new Int16Array(a.length + b.length);
   all.set(a);
   all.set(b, a.length);
@@ -182,10 +182,7 @@ function join(a: Int16Array<ArrayBufferLike>, b: Int16Array<ArrayBufferLike>): I
 }
 
 /** The silence a voice leaves at an end that a pause meets, but for 50 ms: the pause is the pause. */
-function trim(
-  pcm: Int16Array<ArrayBufferLike>,
-  { front, back }: { front: boolean; back: boolean },
-): Int16Array {
+function trim(pcm: Int16Array, { front, back }: { front: boolean; back: boolean }): Int16Array {
   let top = 0;
   for (const v of pcm) top = Math.max(top, Math.abs(v));
   const loud = (v: number) => Math.abs(v) > top * 0.02;
