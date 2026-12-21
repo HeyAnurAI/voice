@@ -305,7 +305,7 @@ await call.stop();
 
 `say()` gives the turn (`heard`, `command`, `asked`, `steps`, `said`, `interrupted`,
 `error`, and its timings in `numbers`), or `null` when nothing was heard; `call.timeline` has
-every event, in ms since the start. The page's microphone is replaced while it runs.
+every event as the conversation gave it, with `sinceStartMs`. The page's microphone is replaced while it runs.
 
 The engine runs in Node. In vitest, give its calls to the page as browser commands:
 
