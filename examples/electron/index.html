@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- blob: is the microphone's audio worklet, which the library makes in the page. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' blob:; style-src 'unsafe-inline'"
+    />
+    <title>Voice in Electron</title>
+  </head>
+  <body style="font-family: system-ui; margin: 32px">
+    <button id="talk">Talk</button>
+    <p id="phase">off</p>
+    <ul id="messages"></ul>
+    <script type="module" src="renderer.js"></script>
+  </body>
+</html>

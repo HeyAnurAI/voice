@@ -8,6 +8,7 @@ Install: `npm install @heyanurai/voice onnxruntime-node --ignore-scripts`. Try: 
 
 - [Adding voice to an app](https://github.com/HeyAnurAI/voice/blob/main/docs/add-voice.md): the shortest correct path for a web app, a Node app or Electron, with code. Also in the package at `node_modules/@heyanurai/voice/docs/add-voice.md`.
 - [Recipes](https://github.com/HeyAnurAI/voice/blob/main/docs/recipes.md): whole examples: Claude, OpenAI, Ollama and the Vercel AI SDK as the agent, tool steps, ReplyFeed, remoteAgent, React, Next.js, shortcut, correct, onEvent, push to talk, custom parts, troubleshooting. Also in the package at `node_modules/@heyanurai/voice/docs/recipes.md`.
+- [Examples](https://github.com/HeyAnurAI/voice/tree/main/examples): apps to run and copy: a Node script with `serve()` (Echo, or Claude over fetch), Next.js (a route with `engineCalls()`, a page with `Conversation`), Electron (the engine in main over IPC).
 - [README](https://github.com/HeyAnurAI/voice/blob/main/README.md): every option of `Conversation`, `serve`, `VoiceEngine` and its parts, devtools and testing.
 - [Changelog](https://github.com/HeyAnurAI/voice/blob/main/CHANGELOG.md): what changed in each release.
 

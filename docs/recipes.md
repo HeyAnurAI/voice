@@ -284,7 +284,8 @@ export function VoiceChat() {
     () => new Conversation({ engine, agent: remoteAgent("/api/agent") }),
     [],
   );
-  const state = useSyncExternalStore(conversation.subscribe, conversation.get);
+  // The third argument is for a server render (Next.js): without it, the build fails.
+  const state = useSyncExternalStore(conversation.subscribe, conversation.get, conversation.get);
   useEffect(() => () => conversation.stop(), [conversation]); // closes the mic on unmount
 
   return (
@@ -319,24 +320,42 @@ every engine call:
 
 ```ts
 // app/voice/[call]/route.ts
-import { defaultEngine, engineCalls } from "@heyanurai/voice/node";
+import { defaultEngine, engineCalls, type VoiceEngine } from "@heyanurai/voice/node";
 
 export const runtime = "nodejs";
 
-const engine = defaultEngine();
-void engine.setOn(true); // starts fetching the models once, behind the app
-const calls = engineCalls(() => engine) as Record<string, (args: unknown) => Promise<unknown>>;
+// Made on the first call, not on import: `next build` imports this file too.
+let engine: VoiceEngine | null = null;
+const calls = engineCalls(() => {
+  if (!engine) {
+    engine = defaultEngine();
+    void engine.setOn(true); // starts fetching the models once, behind the app
+  }
+  return engine;
+}) as Record<string, (args: unknown) => Promise<unknown>>;
 
 export async function POST(req: Request, { params }: { params: Promise<{ call: string }> }) {
   const { call } = await params;
   // "set" can switch voice off, which removes the models' files: keep it from the page.
-  if (call === "set" || !calls[call]) return new Response(null, { status: 404 });
-  return Response.json(await calls[call](await req.json()));
+  if (call === "set" || !Object.hasOwn(calls, call)) return new Response(null, { status: 404 });
+  return Response.json(await calls[call]!(await req.json()));
 }
 ```
 
-Add `onnxruntime-node` to `serverExternalPackages` in `next.config.ts`, as for any native module,
-and run the page component above with `"use client"`.
+Keep the package out of the server bundle, so Node loads it as published (bundled, the build
+fails on onnxruntime-node's native addon):
+
+```ts
+// next.config.ts
+import type { NextConfig } from "next";
+
+const config: NextConfig = { serverExternalPackages: ["@heyanurai/voice"] };
+
+export default config;
+```
+
+Run the page component above with `"use client"`. The whole app is in
+[`examples/nextjs`](https://github.com/HeyAnurAI/voice/tree/main/examples/nextjs).
 
 ## Commands your app answers itself: `shortcut`
 

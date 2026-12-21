@@ -23,7 +23,9 @@ none) and where it already calls an LLM or agent. Then pick one shape:
   a talk page, the engine and the agent.
 - **Web app with a Node backend** (including Next.js): one POST route `/voice/:call` backed by
   `engineCalls()`, and `Conversation` + `remoteEngine` in the page. Next.js: the route handler
-  in recipes.md, `runtime = "nodejs"`, `onnxruntime-node` in `serverExternalPackages`.
+  in recipes.md (`runtime = "nodejs"`, the engine made on the first call, not on import, since
+  `next build` imports the route), `@heyanurai/voice` in `serverExternalPackages`, and a server
+  snapshot as `useSyncExternalStore`'s third argument; `examples/nextjs` in the repo is the whole app.
 - **Electron:** the engine in main, `engineCalls()` over `ipcMain.handle`, exposed by preload,
   `remoteEngine` in the renderer.
 - **A page with no Node backend:** add a small Node server for the engine (the second shape),

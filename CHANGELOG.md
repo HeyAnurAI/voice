@@ -14,6 +14,17 @@ before 1.0, a minor release may change the interface, and says how here.
   then `/plugin install add-voice@heyanurai`. It picks the shape that fits the app, installs the
   package, wires the app's own LLM or agent in as the streaming agent, and checks the engine
   answers.
+- Examples to run and copy, in `examples/` (not in the package): a Node script with `serve()`
+  (Echo, or Claude over `fetch` with `ANTHROPIC_API_KEY`), a Next.js app (one route for the
+  engine, `Conversation` in the page) and an Electron app (the engine in main, over IPC).
+
+### Fixed
+
+- The Next.js recipe: `serverExternalPackages` lists `@heyanurai/voice` (onnxruntime-node alone
+  still fails the build), the engine starts on the first call rather than during `next build`,
+  and the React component gives `useSyncExternalStore` a server snapshot, without which
+  `next build` fails.
+- The add-voice plugin's skill gave the same wrong `serverExternalPackages` advice for Next.js.
 
 ## 1.2.0 (2026-12-21)
 
