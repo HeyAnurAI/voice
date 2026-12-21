@@ -32,6 +32,8 @@ export type PartDetails = {
   about?: string;
   /** Its model's licence, as its makers give it: "MIT". */
   licence?: string;
+  /** The service what it hears or says is sent to ("Deepgram"); nothing for a part on this computer. */
+  sendsTo?: string;
   /** Whether its files are here, without fetching them; unknown when left out. */
   has?: (context: PartContext) => Promise<boolean>;
   /** Remove the files it fetched, and only those. Without it, they stay. */

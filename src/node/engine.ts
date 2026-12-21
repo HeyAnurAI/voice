@@ -191,6 +191,7 @@ export class VoiceEngine {
             label: p.label ?? p.name,
             ...(p.about ? { about: p.about } : {}),
             ...(p.licence ? { licence: p.licence } : {}),
+            ...(p.sendsTo ? { sendsTo: p.sendsTo } : {}),
             ...(p.bytes !== undefined ? { bytes: p.bytes } : {}),
             here: p.has ? await p.has(at).catch(() => false) : null,
           })),
