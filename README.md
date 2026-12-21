@@ -62,6 +62,19 @@ doesn't use, and the npm warning about it.
   in, with whatever they're set up with there (Claude Code's hooks, MCP servers and skills too).
   The page only picks from the list; it can't run a command of its own.
 
+## With Claude Code
+
+A Claude Code plugin adds voice to your app for you: it picks the shape that fits (a Node app,
+a web app with a Node backend, Electron), installs the package, wires your own LLM or agent in
+as the streaming agent, and checks the engine answers. In Claude Code:
+
+```
+/plugin marketplace add HeyAnurAI/voice
+/plugin install add-voice@heyanurai
+```
+
+Then ask it to add voice to your app, or run `/add-voice:add-voice`.
+
 ## Requirements
 
 - Node 22 or newer.
