@@ -13,26 +13,50 @@ import type { EngineOptions } from "./engine.ts";
  */
 export type Setup = "recommended" | "smaller" | "lightest";
 
-export const SETUPS: readonly { setup: Setup; label: string; about: string }[] = [
-  {
-    setup: "recommended",
-    label: "Recommended",
-    about: "every model: Parakeet hears each turn surely, Phonon speaks",
-  },
-  {
-    setup: "smaller",
-    label: "Smaller",
-    about: "no Parakeet: short commands are misheard more often",
-  },
-  {
-    setup: "lightest",
-    label: "Lightest",
-    about: "no Parakeet, and your computer's own voice speaks",
-  },
-];
-
 /** Whether Phonon has a runner for this computer (none on Linux yet). */
 const phononRuns = () => `${process.platform}-${process.arch}` in PTTS_BUILDS;
+
+/**
+ * The setups as this computer has them. Where Phonon has no runner, the computer's own voice
+ * speaks in each, so Lightest is Smaller: it is still taken by --setup, but not offered.
+ */
+export const SETUPS: readonly { setup: Setup; label: string; about: string; offered: boolean }[] =
+  phononRuns()
+    ? [
+        {
+          setup: "recommended",
+          label: "Recommended",
+          about: "every model; Parakeet hears turns surely, Phonon speaks",
+          offered: true,
+        },
+        {
+          setup: "smaller",
+          label: "Smaller",
+          about: "no Parakeet: short commands are misheard more often",
+          offered: true,
+        },
+        {
+          setup: "lightest",
+          label: "Lightest",
+          about: "no Parakeet, and your computer's own voice speaks",
+          offered: true,
+        },
+      ]
+    : [
+        {
+          setup: "recommended",
+          label: "Recommended",
+          about: "every model; Parakeet hears turns surely, the system voice speaks",
+          offered: true,
+        },
+        {
+          setup: "smaller",
+          label: "Smaller",
+          about: "no Parakeet: short commands are misheard more often",
+          offered: true,
+        },
+        { setup: "lightest", label: "Lightest", about: "the same as Smaller here", offered: false },
+      ];
 
 /** The engine's parts for a setup: the chosen ones, and the rest offered as choices. */
 export function partsFor(

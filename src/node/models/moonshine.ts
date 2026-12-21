@@ -1,6 +1,6 @@
 import path from "node:path";
 import { rm } from "node:fs/promises";
-import { fetchTo, has } from "../fetch-to.ts";
+import { countHere, fetchTo, has } from "../fetch-to.ts";
 import { loadHearer, type Hearer } from "./moonshine-model.ts";
 import type { HearingPart } from "../parts.ts";
 import { RATE } from "../../audio.ts";
@@ -49,7 +49,7 @@ export function moonshine(options: { runtime?: string } = {}): HearingPart {
       for (const f of HEAR_FILES) if (!(await has(path.join(at(dir), f.name)))) return false;
       return true;
     },
-    bytes: 63_000_000,
+    bytes: 66_909_422,
     remove: async ({ dir }) => {
       await rm(at(dir), { recursive: true, force: true });
     },
@@ -60,7 +60,9 @@ export function moonshine(options: { runtime?: string } = {}): HearingPart {
     },
     ready: async ({ dir, fetching, signal }) => {
       const missing = [];
-      for (const f of HEAR_FILES) if (!(await has(path.join(at(dir), f.name)))) missing.push(f);
+      for (const f of HEAR_FILES)
+        if (await has(path.join(at(dir), f.name))) await countHere(path.join(at(dir), f.name));
+        else missing.push(f);
       if (missing.length) fetching();
       for (const f of missing)
         await fetchTo(HEAR_FROM + f.name, path.join(at(dir), f.name), f.sha256, signal);
