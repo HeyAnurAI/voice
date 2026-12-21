@@ -34,6 +34,10 @@
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"
     },
+    "./devtools": {
+      "types": "./dist/devtools/index.d.ts",
+      "default": "./dist/devtools/index.js"
+    },
     "./tap.worklet.js": "./dist/tap.worklet.js",
     "./apple-hear.swift": "./dist/node/models/apple-hear.swift"
   },

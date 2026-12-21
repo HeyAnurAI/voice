@@ -11,6 +11,11 @@ before 1.0, a minor release may change the interface, and says how here.
   left, where the files go, and whether you can talk yet. `npx voice` redraws it in place (a
   line per step when piped); the talk console shows it as a card. `status()` gains `downloads`
   and `dir`.
+- Devtools: `mountDevtools(conversation)` from `@heyanurai/voice/devtools` adds a panel that shows
+  each turn as it happens, with a waterfall of where its time went, the median and p95, and every
+  event, and copies, saves and opens a conversation as JSON.
+- `conversation.onEvent(tell)`: told of each event, as the `onEvent` option is, by something
+  added to a conversation the app already made; gives back a way to stop.
 
 ## 0.3.1 (2026-12-20)
 

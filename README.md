@@ -133,7 +133,8 @@ with its latency and whether it was cut short) and `micOn`, `muted`, `about`.
 Calls: `start()`, `stop()`, `cancel()` (stop the answer), `send(text)` (a typed line),
 `setTyping(typing)`, `setMic(on)`, `setMuted(muted)`, `setVoice(name)`, `setFillers(list)`,
 `setMicrophone(id)`, `setSpeaker(id)` (from `audioDevices()`), `announce(text)` (said in the
-next quiet moment), `setAbout(label)`; `onLevel` and `onAgentLevel` for meters.
+next quiet moment), `setAbout(label)`; `onLevel` and `onAgentLevel` for meters; `onEvent(tell)`
+for events, as the option gives them, to something added later.
 
 ### Options
 
@@ -174,6 +175,33 @@ A turn ends when the person has finished. Where the engine can tell by the sound
 the sound drops, and one that clearly hangs mid-thought ("can you summarize… um") is waited on
 longer. Otherwise a pause of `pauseMs` ends it, longer when the words stop mid-thought ("tell me
 more about").
+
+### Devtools
+
+A panel for development: each turn as it happens (what was heard, the agent's steps, the reply
+and whether it was cut short), a waterfall of where its time went, the median and p95, and
+every event. Copy or save the conversation as JSON for a bug report, and open one back.
+
+```ts
+if (import.meta.env.DEV) {
+  const { mountDevtools } = await import("@heyanurai/voice/devtools");
+  mountDevtools(conversation);
+}
+```
+
+![The devtools panel over an app: five turns, one opened to its waterfall](docs/devtools.png)
+
+Options: `open` (open, or closed to its pill; the last choice on the page by default),
+`position` (`"bottom-right"` or `"bottom-left"`) and `container` (an element; the page's body by
+default). It gives back `{ unmount, toJSON }`. Its styles stay inside it (a shadow DOM), and it
+reads only what the conversation gives: mounted late, earlier turns come from `messages`,
+without their waterfall. A saved file holds what was said and the agent's steps: read it before
+putting it on a public issue.
+
+For an agent driving the page (Claude in Chrome, Playwright): the panel is in a shadow DOM, so
+the page's text leaves it out, but `JSON.stringify(document.querySelector("voice-devtools"))`
+gives what it shows, as Copy does. Each turn's time is also logged to the console as
+`[voice] turn …`.
 
 ## The engine
 
