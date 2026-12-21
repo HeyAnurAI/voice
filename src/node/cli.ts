@@ -16,6 +16,7 @@ import { phonon } from "./models/phonon.ts";
 import { showDownloads } from "./progress.ts";
 import { openBrowser, styler } from "./terminal.ts";
 import { laterVersion } from "./update-check.ts";
+import { inICloud } from "./icloud.ts";
 import { askSetup, hasModels, savedSetup, saveSetup } from "./setup-prompt.ts";
 import { mb } from "../downloads.ts";
 import { SETUPS, setupBytes, type Setup } from "./setups.ts";
@@ -118,6 +119,12 @@ if (values.setup && !SETUPS.some((s) => s.setup === values.setup)) {
   process.stderr.write(`--setup is one of: ${SETUPS.map((s) => s.setup).join(", ")}.\n`);
   process.exit(1);
 }
+// iCloud can hold back the agents' files here (Claude Code's conversation among them): said, not stopped.
+if (await inICloud(process.cwd()))
+  process.stderr.write(
+    `${styler(process.stderr).yellow("This folder syncs with iCloud Drive, which can keep agents from reading or saving their files.")}\n` +
+      "If replies don't come, start voice in a folder outside iCloud.\n\n",
+  );
 // Asked once, on a first run in a terminal; given with --setup; else as it was. Someone whose
 // models are here already keeps them without being asked.
 const given = values.setup as Setup | undefined;
