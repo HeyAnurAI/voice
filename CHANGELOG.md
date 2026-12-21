@@ -5,6 +5,8 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+## 1.2.0 (2026-12-21)
+
 ### Added
 
 - A guide for coding agents adding voice to an app, `docs/add-voice.md`, shipped in the package,
