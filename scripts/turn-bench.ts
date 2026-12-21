@@ -26,7 +26,10 @@ import {
   SURE,
   TICK_MS,
   VOICELESS_MS,
+  askAgain,
   turnWait,
+  verdictSure,
+  type Verdict,
 } from "../src/turn-end.ts";
 import { words } from "../src/text.ts";
 import { silero } from "../src/node/models/silero.ts";
@@ -122,6 +125,8 @@ type Method = {
   hearsWithAsk?: boolean;
   /** Not closed early on a hearing of nothing (since 1.1.1). */
   notOnEmpty?: boolean;
+  /** A very unfinished first answer asked about again before the long wait (since 1.1.1). */
+  asksAgain?: boolean;
 };
 type Result = { closedAt: number; heard: string; sure: number | null | undefined };
 
@@ -154,7 +159,7 @@ async function play(clip: Clip, method: Method): Promise<Result> {
   let captioning = false;
   let lastCaption = 0;
   let early: { at: number; done?: boolean; text?: string } | null = null;
-  let verdict: { at: number; sure: number | null | undefined } | null = null;
+  let verdict = null as Verdict | null;
   const heardNow = (text: string, now: number) => {
     if (words(text).join(" ") !== words(lastHeard).join(" ")) sameSince = now;
     lastHeard = text;
@@ -206,10 +211,7 @@ async function play(clip: Clip, method: Method): Promise<Result> {
     if (!spoke) continue;
     const upTo = captured;
     if (method.askMs !== null && now - lastLoud > method.askMs && verdict?.at !== lastLoud) {
-      const one: { at: number; sure: number | null | undefined } = {
-        at: lastLoud,
-        sure: undefined,
-      };
+      const one: Verdict = { at: lastLoud };
       verdict = one;
       const take = Math.min(given, Math.round(((now - spokeAt + BEFORE_MS) / 1000) * RATE));
       const { value, ms: took } = await timed(
@@ -218,6 +220,22 @@ async function play(clip: Clip, method: Method): Promise<Result> {
       );
       later(now + took, () => {
         one.sure = value;
+      });
+    }
+    if (
+      method.asksAgain === true &&
+      verdict?.at === lastLoud &&
+      askAgain(verdict, now - lastLoud)
+    ) {
+      const again: { sure?: number | null } = {};
+      verdict.again = again;
+      const take = Math.min(given, Math.round(((now - spokeAt + BEFORE_MS) / 1000) * RATE));
+      const { value, ms: took } = await timed(
+        `end:${clip.id}:${String(given)}:${String(take)}`,
+        () => ending.finished(sound.slice(given - take, given), at),
+      );
+      later(now + took, () => {
+        again.sure = value;
       });
     }
     const verdictNow = verdict?.at === lastLoud ? verdict.sure : undefined;
@@ -249,7 +267,14 @@ async function play(clip: Clip, method: Method): Promise<Result> {
           : true,
       ...(method.midMs !== undefined ? { midMs: method.midMs } : {}),
       ...(method.holdBelow !== undefined ? { holdBelow: method.holdBelow } : {}),
-      sure: method.askMs === null ? null : verdict?.at === lastLoud ? verdict.sure : undefined,
+      sure:
+        method.askMs === null
+          ? null
+          : verdict?.at !== lastLoud
+            ? undefined
+            : method.asksAgain === true
+              ? verdictSure(verdict)
+              : verdict.sure,
     });
     if (
       now - lastLoud > wait ||
@@ -291,6 +316,15 @@ const methods: Method[] = [
     hearsFirst: true,
     hearsWithAsk: true,
     notOnEmpty: true,
+  },
+  {
+    name: "…and asked again before a long wait",
+    askMs: ASK_MS,
+    holdBelow: 0.1,
+    hearsFirst: true,
+    hearsWithAsk: true,
+    notOnEmpty: true,
+    asksAgain: true,
   },
 ];
 const rows: Record<string, unknown>[] = [];

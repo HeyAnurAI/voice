@@ -34,6 +34,30 @@ export const SURE = 0.5;
  * so (turn-bench.ts, 2026-12-20).
  */
 export const UNSURE = 0.1;
+/**
+ * How long after the sound drops a turn that sounded very unfinished is asked about again, before
+ * it is waited on: asked at once, a finished "yes" or "zoom in" can sound very unfinished, with so
+ * little quiet after it. Not later: by 200 ms the quiet itself sounds finished, and a breath
+ * mid-sentence was cut off (turn-bench.ts, 2026-12-21).
+ */
+export const AGAIN_MS = 80;
+
+/** The engine's answers on a turn, from the moment its sound dropped (`at`): asked at once, and again where that sounded very unfinished. */
+export type Verdict = { at: number; sure?: number | null; again?: { sure?: number | null } };
+
+/**
+ * The answer a turn goes by: the first; where it says very unfinished, the second, once it has
+ * come. Undefined while there is none to go by: the pause decides until then.
+ */
+export function verdictSure(v: Verdict | null | undefined): number | null | undefined {
+  if (!v) return undefined;
+  if (v.sure != null && v.sure < UNSURE) return v.again?.sure ?? undefined;
+  return v.sure;
+}
+
+/** Whether to ask again: the first answer said very unfinished, and the quiet has gone on a while. */
+export const askAgain = (v: Verdict, quietMs: number): boolean =>
+  v.sure != null && v.sure < UNSURE && !v.again && quietMs > AGAIN_MS;
 /** How much longer a line that stops mid-thought is waited on. */
 export const MID_MS = 1800;
 
