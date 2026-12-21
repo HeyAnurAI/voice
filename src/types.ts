@@ -53,7 +53,18 @@ export type ConversationEvent =
   /** A turn, from the person going quiet to the reply's first sound, and its parts. */
   | ({ kind: "turn"; at: number } & TurnNumbers)
   /** The agent couldn't answer: why. What it said is said, and kept as an error message. */
-  | { kind: "error"; message: string; at: number };
+  | { kind: "error"; message: string; at: number }
+  /**
+   * A turn let go of without asking the agent: its hearing found no words, or only a cough or
+   * an "um". `caption` is what the captions showed meanwhile; `heard`, what the turn's hearing said.
+   */
+  | {
+      kind: "dropped";
+      caption: string;
+      heard: string;
+      why: "no words" | "not a message";
+      at: number;
+    };
 
 /** A microphone or speaker the page may use. */
 export type AudioDevice = { id: string; label: string };

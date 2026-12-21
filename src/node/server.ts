@@ -9,6 +9,7 @@ import type { Agent, Message } from "../types.ts";
 import { echoAgent, type AgentChoice } from "./agents.ts";
 import { engineCalls } from "./calls.ts";
 import { VoiceEngine } from "./engine.ts";
+import { runLog } from "./run-log.ts";
 import { partsFor, type Setup } from "./setups.ts";
 
 export type ServeOptions = {
@@ -28,6 +29,11 @@ export type ServeOptions = {
    * other computers talk to the agent, so give it only on a network you trust.
    */
   host?: string;
+  /**
+   * Where this run's log goes (`defaultLogDir()`, in the system's temporary folder, by default),
+   * each turn's events and agent requests as JSON lines, kept a week; false for none.
+   */
+  log?: string | false;
 };
 
 export type VoiceServer = {
@@ -37,6 +43,8 @@ export type VoiceServer = {
   key: string;
   /** Stops listening and any answer under way, and lets go of the engine it made; files stay. */
   close: () => Promise<void>;
+  /** This run's log file; null with `log: false`. */
+  log: string | null;
 };
 
 /**
@@ -85,6 +93,7 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
     ...(options.agents ?? []),
   ];
   if (!agents.length) agents.push(echoAgent);
+  const logged = options.log === false ? null : await runLog(options.log || undefined);
   let chosen = agents[0] as AgentChoice;
   // Each agent's model and effort as picked, its defaults until then; undefined is its own.
   const tuned = new Map(agents.map((a) => [a.id, { ...a.defaults }]));
@@ -151,6 +160,14 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
     const body = await bodyOf(req);
     if (body === TOO_MUCH) return send(res, 413, "Too much.");
     if (url.pathname === "/agent") return answer(res, body);
+    // The page's own events, for the run's log: what it heard, dropped, asked and said.
+    if (url.pathname === "/log") {
+      const events = (body as { events?: unknown } | null)?.events;
+      if (Array.isArray(events))
+        for (const e of events.slice(0, 200))
+          if (e && typeof e === "object") logged?.write("page", e as Record<string, unknown>);
+      return send(res, 204, "");
+    }
     if (url.pathname === "/agents") return json(res, listed());
     if (url.pathname === "/agents/choose") {
       const { id, model, effort } = (body ?? {}) as {
@@ -207,6 +224,11 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
       if (!res.writableFinished && !over) stop.abort();
     });
     res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
+    const from = Date.now();
+    let firstText: number | undefined;
+    let chars = 0;
+    let steps = 0;
+    let error: string | undefined;
     try {
       const agent = chosen.agent;
       const { model, effort } = tuned.get(chosen.id) ?? {};
@@ -225,19 +247,49 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
             ? conversationId
             : "default",
       };
+      logged?.write("asked", {
+        line: line.trim(),
+        agent: chosen.id,
+        ...(model ? { model } : {}),
+        ...(effort ? { effort } : {}),
+        conversationId: turn.conversationId,
+      });
       for await (const e of await replyOf(() => agent(line.trim(), turn))) {
         if (stop.signal.aborted) break;
         if (over) continue;
+        if (e.kind === "text" && e.text) {
+          firstText ??= Date.now() - from;
+          chars += e.text.length;
+        }
+        if (e.kind === "step") steps++;
+        if (e.kind === "error") error = e.message;
+        if (e.kind === "done" && e.text) chars += e.text.length;
         res.write(`${JSON.stringify(e)}\n`);
         over = e.kind === "done" || e.kind === "error";
       }
     } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
       // The page is told why, rather than given silence.
       if (!stop.signal.aborted && !res.writableEnded)
-        res.write(
-          `${JSON.stringify({ kind: "error", message: e instanceof Error ? e.message : String(e) })}\n`,
-        );
+        res.write(`${JSON.stringify({ kind: "error", message: error })}\n`);
     }
+    logged?.write("answered", {
+      ms: Date.now() - from,
+      ...(firstText !== undefined ? { firstTextMs: firstText } : {}),
+      chars,
+      steps,
+      // How it ended: an empty answer is said as one, it isn't a reply nobody hears.
+      ended: error
+        ? "error"
+        : stop.signal.aborted
+          ? "stopped"
+          : !over
+            ? "no end"
+            : chars
+              ? "done"
+              : "empty",
+      ...(error ? { error } : {}),
+    });
     answering.delete(stop);
     res.end();
   }
@@ -284,9 +336,11 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
     .then(() => engine.fetchBehind())
     .then(() => engine.warm())
     .catch(() => undefined);
+  logged?.write("serving", { url: origin, agents: agents.map((a) => a.id) });
   return {
     url: `${origin}/?key=${key}`,
     key,
+    log: logged?.file ?? null,
     close: async () => {
       // Answers under way stop, and with them the agents' runs.
       for (const stop of answering) stop.abort();
