@@ -7,6 +7,8 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ### Added
 
+- A guide for coding agents adding voice to an app, `docs/add-voice.md`, shipped in the package,
+  and `llms.txt`. npm lists keywords, a homepage and where to report bugs.
 - Hearing and speaking by a service, with your key: Deepgram and OpenAI hear, ElevenLabs and
   OpenAI speak (`deepgramHearing`, `openaiHearing`, `elevenLabsSpeech`, `openaiSpeech`). Each is
   offered on the page only when its key is set (`DEEPGRAM_API_KEY`, `OPENAI_API_KEY`,

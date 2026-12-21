@@ -1,0 +1,18 @@
+# @heyanurai/voice
+
+> Add voice conversations to a TypeScript app, as Pipecat does for Python: it listens, knows when the person has finished, streams your agent's reply as speech, and stops when they talk over it. Every speech model runs locally by default (Moonshine, Parakeet, Phonon, Silero, Smart Turn); Deepgram, OpenAI and ElevenLabs can hear or speak with your key. Node 22+, Apache-2.0.
+
+Install: `npm install @heyanurai/voice onnxruntime-node --ignore-scripts`. Try: `npx @heyanurai/voice`.
+
+## Docs
+
+- [Adding voice to an app](https://github.com/HeyAnurAI/voice/blob/main/docs/add-voice.md): the shortest correct path for a web app, a Node app or Electron, with code. Also in the package at `node_modules/@heyanurai/voice/docs/add-voice.md`.
+- [README](https://github.com/HeyAnurAI/voice/blob/main/README.md): every option of `Conversation`, `serve`, `VoiceEngine` and its parts, devtools and testing.
+- [Changelog](https://github.com/HeyAnurAI/voice/blob/main/CHANGELOG.md): what changed in each release.
+
+## API at a glance
+
+- `@heyanurai/voice`: `Conversation`, `remoteEngine`, `remoteAgent`, `audioDevices`, `BACKCHANNELS`, `FILLERS`.
+- `@heyanurai/voice/node`: `serve`, `defaultEngine`, `VoiceEngine`, `engineCalls`, `serveStdio`; parts `moonshine`, `parakeet`, `appleSpeech`, `phonon`, `systemVoice`, `silero`, `smartTurn`, `deepgramHearing`, `openaiHearing`, `elevenLabsSpeech`, `openaiSpeech`; agents `claudeCodeAgent`, `codexAgent`, `commandAgent`, `installedAgents`.
+- `@heyanurai/voice/devtools`: `mountDevtools`.
+- `@heyanurai/voice/testing`: `TestConversation`.
