@@ -18,6 +18,11 @@ before 1.0, a minor release may change the interface, and says how here.
   (Echo, or Claude over `fetch` with `ANTHROPIC_API_KEY`), a Next.js app (one route for the
   engine, `Conversation` in the page) and an Electron app (the engine in main, over IPC).
 
+### Changed
+
+- npm's homepage for the package is [heyanur.ai/voice](https://heyanur.ai/voice); the README and
+  `llms.txt` link it.
+
 ### Fixed
 
 - The Next.js recipe: `serverExternalPackages` lists `@heyanurai/voice` (onnxruntime-node alone
@@ -25,6 +30,8 @@ before 1.0, a minor release may change the interface, and says how here.
   and the React component gives `useSyncExternalStore` a server snapshot, without which
   `next build` fails.
 - The add-voice plugin's skill gave the same wrong `serverExternalPackages` advice for Next.js.
+- `docs/add-voice.md`'s route and IPC handler answer only the engine's own calls: a name like
+  `constructor` reached JavaScript's own `Object` instead of a 404.
 
 ## 1.2.0 (2026-12-21)
 

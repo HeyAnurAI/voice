@@ -58,10 +58,11 @@ await engine.setOn(true); // starts fetching the models, behind the app
 const calls = engineCalls(() => engine) as Record<string, (args: unknown) => Promise<unknown>>;
 
 app.post("/voice/:call", async (req, res) => {
-  const call = calls[req.params.call];
-  // "set" can switch voice off, which removes the models' files: keep it from the page.
-  if (!call || req.params.call === "set") return res.status(404).end();
-  res.json(await call(req.body));
+  const name = req.params.call;
+  // Only the engine's own calls ("constructor" is on every object), and never "set": it can
+  // switch voice off, which removes the models' files.
+  if (name === "set" || !Object.hasOwn(calls, name)) return res.status(404).end();
+  res.json(await calls[name]!(req.body));
 });
 ```
 
@@ -96,7 +97,7 @@ Protect the route as you would any other: whoever reaches it can use the engine.
 // main
 const calls = engineCalls(() => engine) as Record<string, (args: unknown) => Promise<unknown>>;
 ipcMain.handle("voice", (_e, name: string, args: unknown) =>
-  name === "set" ? null : calls[name]?.(args),
+  name === "set" || !Object.hasOwn(calls, name) ? null : calls[name]!(args),
 );
 // preload
 contextBridge.exposeInMainWorld("api", {

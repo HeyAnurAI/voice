@@ -25,7 +25,7 @@ console.log(`Talk at ${server.url}`);
 ```
 
 It works in the browser, in Electron and in Node; [A server](#a-server) and
-[A conversation](#a-conversation) show how, and [Adding voice to an app](docs/add-voice.md) is
+[A conversation](#a-conversation) show how, [heyanur.ai/voice](https://heyanur.ai/voice) gives the overview, and [Adding voice to an app](docs/add-voice.md) is
 the short path for a coding agent: it ships in the package too. [Recipes](docs/recipes.md) has whole examples: Claude, OpenAI, Ollama and the AI SDK as the agent, React, Next.js, push to talk, your own model. [Examples](examples) are apps to run and copy: [a Node script](examples/node), [Next.js](examples/nextjs) and [Electron](examples/electron). `npx @heyanurai/voice` is the same thing with a talk
 page and your coding agents already plugged in, to try it before you build on it.
 
