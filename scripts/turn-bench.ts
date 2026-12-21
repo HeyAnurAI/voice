@@ -15,6 +15,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Heard } from "../src/heard.ts";
 import {
+  ASK_MS,
   BEFORE_MS,
   BEGUN_MS,
   CAPTION_MS,
@@ -118,6 +119,9 @@ type Method = {
   midMs?: number;
   holdBelow?: number;
   hearsFirst?: boolean;
+  hearsWithAsk?: boolean;
+  /** Not closed early on a hearing of nothing (since 1.1.1). */
+  notOnEmpty?: boolean;
 };
 type Result = { closedAt: number; heard: string; sure: number | null | undefined };
 
@@ -149,7 +153,7 @@ async function play(clip: Clip, method: Method): Promise<Result> {
   let sameSince = 0;
   let captioning = false;
   let lastCaption = 0;
-  let early: { at: number; done?: boolean } | null = null;
+  let early: { at: number; done?: boolean; text?: string } | null = null;
   let verdict: { at: number; sure: number | null | undefined } | null = null;
   const heardNow = (text: string, now: number) => {
     if (words(text).join(" ") !== words(lastHeard).join(" ")) sameSince = now;
@@ -201,19 +205,6 @@ async function play(clip: Clip, method: Method): Promise<Result> {
     } else if (!spoke) loudFor = 0;
     if (!spoke) continue;
     const upTo = captured;
-    const verdictNow = verdict?.at === lastLoud ? verdict.sure : undefined;
-    const soundsFinished = method.hearsFirst === true && verdictNow != null && verdictNow >= SURE;
-    if ((now - lastLoud > DROPPED_MS || soundsFinished) && early?.at !== lastLoud) {
-      const one: { at: number; done?: boolean } = { at: lastLoud };
-      early = one;
-      const { value, ms: took } = await timed(`turn:${clip.id}:${String(upTo)}`, () =>
-        sure.hear(sound.slice(0, upTo), at).catch(() => ""),
-      );
-      later(now + took, () => {
-        one.done = true;
-        if (early === one && value) heardNow(value, now + took);
-      });
-    }
     if (method.askMs !== null && now - lastLoud > method.askMs && verdict?.at !== lastLoud) {
       const one: { at: number; sure: number | null | undefined } = {
         at: lastLoud,
@@ -229,12 +220,33 @@ async function play(clip: Clip, method: Method): Promise<Result> {
         one.sure = value;
       });
     }
+    const verdictNow = verdict?.at === lastLoud ? verdict.sure : undefined;
+    const soundsFinished = method.hearsFirst === true && verdictNow != null && verdictNow >= SURE;
+    // Since 1.1.1 the turn's hearing starts with the question to Smart Turn, not after its answer.
+    const asked = method.hearsWithAsk === true && verdict?.at === lastLoud;
+    if ((now - lastLoud > DROPPED_MS || soundsFinished || asked) && early?.at !== lastLoud) {
+      const one: { at: number; done?: boolean; text?: string } = { at: lastLoud };
+      early = one;
+      const { value, ms: took } = await timed(`turn:${clip.id}:${String(upTo)}`, () =>
+        sure.hear(sound.slice(0, upTo), at).catch(() => ""),
+      );
+      later(now + took, () => {
+        one.done = true;
+        one.text = value;
+        if (early === one && value) heardNow(value, now + took);
+      });
+    }
     const still = lastHeard !== "" && now - sameSince > STILL_MS;
     const wait = turnWait({
       pauseMs: PAUSE_MS,
       heard: lastHeard,
       // Before 0.3.1 a finished sound closed the turn on the words heard so far.
-      heardAll: method.hearsFirst === true ? early?.at === lastLoud && early.done === true : true,
+      heardAll:
+        method.hearsFirst === true
+          ? early?.at === lastLoud &&
+            early.done === true &&
+            (method.notOnEmpty !== true || (early.text ?? "").trim() !== "")
+          : true,
       ...(method.midMs !== undefined ? { midMs: method.midMs } : {}),
       ...(method.holdBelow !== undefined ? { holdBelow: method.holdBelow } : {}),
       sure: method.askMs === null ? null : verdict?.at === lastLoud ? verdict.sure : undefined,
@@ -266,12 +278,19 @@ async function play(clip: Clip, method: Method): Promise<Result> {
 
 const methods: Method[] = [
   { name: "pause (before Smart Turn)", askMs: null },
-  { name: "Smart Turn, closing on the words so far (0.3.0)", askMs: 80, holdBelow: 0.1 },
   {
-    name: "Smart Turn, closing once the turn is heard",
+    name: "Smart Turn, hearing after its answer (1.1.0)",
     askMs: 80,
     holdBelow: 0.1,
     hearsFirst: true,
+  },
+  {
+    name: "Smart Turn asked at 80 ms, hearing with it",
+    askMs: ASK_MS,
+    holdBelow: 0.1,
+    hearsFirst: true,
+    hearsWithAsk: true,
+    notOnEmpty: true,
   },
 ];
 const rows: Record<string, unknown>[] = [];

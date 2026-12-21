@@ -35,7 +35,6 @@ import {
   MID_MS,
   PAUSE_MS,
   STILL_MS,
-  SURE,
   TICK_MS,
   VOICELESS_MS,
   turnWait,
@@ -746,12 +745,24 @@ export class Conversation {
       if (now - this.recordingSince > 12_000 && !this.captioning) this.record();
       return;
     }
+    // Whether they've finished, by the sound of it: the voice falls at the end of a question and
+    // hangs mid-thought. Asked once the sound drops; the pause decides until it answers.
+    const finished = this.o.engine.finished;
+    if (finished && now - this.lastLoud > ASK_MS && this.verdict?.at !== this.lastLoud) {
+      const verdict: { at: number; sure?: number | null } = { at: this.lastLoud };
+      this.verdict = verdict;
+      void finished({ ms: now - this.spokeAt + BEFORE_MS })
+        .catch(() => null)
+        .then((sure) => {
+          verdict.sure = sure;
+        });
+    }
     // The sound has dropped: the turn's hearing starts now, so that if this is the pause it is
-    // mostly done by the time the pause is long enough to act on; at once where it sounds
-    // finished, as the turn may end as soon as it is heard. If they go on, it is dropped.
-    const verdict = this.verdict?.at === this.lastLoud ? this.verdict.sure : undefined;
-    const soundsFinished = verdict != null && verdict >= SURE;
-    if ((now - this.lastLoud > DROPPED_MS || soundsFinished) && this.early?.at !== this.lastLoud) {
+    // mostly done by the time the pause is long enough to act on. Where the engine is asked
+    // whether it sounds finished, it starts with that question, not after its answer: a turn
+    // that sounds finished ends as soon as it is heard. If they go on, it is dropped.
+    const asked = this.verdict?.at === this.lastLoud;
+    if ((now - this.lastLoud > DROPPED_MS || asked) && this.early?.at !== this.lastLoud) {
       const at = this.lastLoud;
       const turn = this.turn;
       const heard = this.hear(true);
@@ -767,18 +778,6 @@ export class Conversation {
         this.set({ caption: text, settled: text.length });
       });
     }
-    // Whether they've finished, by the sound of it: the voice falls at the end of a question and
-    // hangs mid-thought. Asked once the sound drops; the pause decides until it answers.
-    const finished = this.o.engine.finished;
-    if (finished && now - this.lastLoud > ASK_MS && this.verdict?.at !== this.lastLoud) {
-      const verdict: { at: number; sure?: number | null } = { at: this.lastLoud };
-      this.verdict = verdict;
-      void finished({ ms: now - this.spokeAt + BEFORE_MS })
-        .catch(() => null)
-        .then((sure) => {
-          verdict.sure = sure;
-        });
-    }
     // The turn ends at a pause in the sound, at once where it sounds finished, later mid-thought
     // ("tell me more about…"); or when the words have stopped changing, which holds in a noisy
     // room where the sound never drops; or after half a minute, whatever is heard.
@@ -786,8 +785,9 @@ export class Conversation {
     const wait = turnWait({
       pauseMs: this.o.turnTaking?.pauseMs ?? PAUSE_MS,
       heard: this.lastHeard,
-      // The turn's own hearing, to its pause: captions may not have the last words yet.
-      heardAll: this.early?.at === this.lastLoud && this.early.text !== undefined,
+      // The turn's own hearing, to its pause: captions may not have the last words yet. Heard as
+      // nothing, so soon after the last word, it isn't believed: the pause decides.
+      heardAll: this.early?.at === this.lastLoud && !!this.early.text?.trim(),
       sure: this.verdict?.at === this.lastLoud ? this.verdict.sure : undefined,
     });
     if (
@@ -845,6 +845,8 @@ export class Conversation {
     this.early = null;
     this.verdict = null;
     let line = early && early.at === this.lastLoud ? await early.heard : await this.hear(true);
+    // Heard as nothing at once, the turn is heard again: what came after had more to go on.
+    if (!line.trim() && early && early.at === this.lastLoud) line = await this.hear(true);
     const heard = line;
     const caption = this.lastHeard;
     // "Thank you." out of a murmur: the other hearing is asked, and no words there is nothing said.

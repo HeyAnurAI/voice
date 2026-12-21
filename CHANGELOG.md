@@ -13,6 +13,17 @@ before 1.0, a minor release may change the interface, and says how here.
   `ELEVENLABS_API_KEY`), marked "online", and never chosen by itself. No new dependencies.
 - A part can say where it sends what it hears or says (`sendsTo`); the page shows it.
 
+### Changed
+
+- A turn that sounds finished ends sooner: its hearing starts with the question to Smart Turn,
+  not after the answer. From the last word to the reply's first sound, 1.17 s became 1.09 s at
+  the median and 1.82 s became 1.61 s at p90 (five voices, `scripts/latency`).
+
+### Fixed
+
+- A turn whose first hearing came back empty, so soon after the last word, was dropped, words
+  and all. It is heard again now, and such a hearing no longer ends a turn early.
+
 ## 1.1.0 (2026-12-21)
 
 ### Changed

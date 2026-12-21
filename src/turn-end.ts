@@ -18,7 +18,12 @@ export const CAPTION_MS = 450;
 export const STILL_MS = 1300;
 /** Sound with nobody's voice in it for this long ends a turn, however loud it is. */
 export const VOICELESS_MS = 700;
-/** How soon after the sound drops the engine is asked whether the turn sounds finished. */
+/**
+ * How soon after the sound drops the engine is asked whether the turn sounds finished; the turn's
+ * hearing starts with the question (2026-12-21; it started after the answer). Not sooner: with
+ * less quiet after the last word, Smart Turn hears a short "yes" as very unfinished more often,
+ * and the turn is waited on (scripts/latency, five voices).
+ */
 export const ASK_MS = 80;
 /** How much of the microphone before the turn began goes with it when asking. */
 export const BEFORE_MS = 1500;
