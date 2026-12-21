@@ -5,6 +5,8 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+## 1.0.0 (2026-12-21)
+
 ### Fixed
 
 - The talk console's model pickers close when clicked away from: they were rebuilt every
