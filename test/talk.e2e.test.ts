@@ -44,7 +44,8 @@ beforeAll(async () => {
         name: "quiet",
         label: "Quiet",
         voices: [{ name: "Harper", about: "American, confident" }, { name: "Maeve" }],
-        ready: () => Promise.resolve(),
+        // A moment getting ready, as Phonon's first word takes: its picker says so, then "here".
+        ready: () => new Promise((r) => setTimeout(r, 2000)),
         speak: (text, { piece }) => {
           said.push(text);
           piece(quiet());
@@ -108,6 +109,13 @@ describe("the talk page", () => {
     await page.waitForSelector("#talk:not([disabled])");
     await page.waitForSelector("#agents input[value=first]:checked");
     expect(await page.locator("#model-hear option").allTextContents()).toEqual(["deaf · here"]);
+    // A picker in use still says what is true: "loading" becomes "here" while it has focus.
+    await page.focus("#model-speak");
+    await page.waitForFunction(
+      () => document.querySelector("#model-speak option")?.textContent?.endsWith("here"),
+      null,
+      { timeout: 10_000 },
+    );
     // A picker isn't rebuilt each second the page asks: one rebuilt while open stays stuck open.
     await page.evaluate(() => {
       (window as unknown as { kept: Element | null }).kept =
