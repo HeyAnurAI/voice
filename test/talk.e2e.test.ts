@@ -108,6 +108,19 @@ describe("the talk page", () => {
     await page.waitForSelector("#talk:not([disabled])");
     await page.waitForSelector("#agents input[value=first]:checked");
     expect(await page.locator("#model-hear option").allTextContents()).toEqual(["deaf · here"]);
+    // A picker isn't rebuilt each second the page asks: one rebuilt while open stays stuck open.
+    await page.evaluate(() => {
+      (window as unknown as { kept: Element | null }).kept =
+        document.querySelector("#model-hear option");
+    });
+    await page.waitForTimeout(2500);
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { kept: Element | null }).kept ===
+          document.querySelector("#model-hear option"),
+      ),
+    ).toBe(true);
     expect(await page.locator("#model-detect option").allTextContents()).toContain(
       "Loudness only · nothing to download",
     );
