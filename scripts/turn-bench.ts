@@ -285,8 +285,9 @@ async function play(clip: Clip, method: Method): Promise<Result> {
     if (!captioning && now - lastLoud < DROPPED_MS && now - lastCaption > CAPTION_MS) {
       captioning = true;
       lastCaption = now;
-      const { value, ms: took } = await timed(`caption:${clip.voice}/${clip.id}:${String(upTo)}`, () =>
-        quick.hear(sound.slice(0, upTo), at).catch(() => ""),
+      const { value, ms: took } = await timed(
+        `caption:${clip.voice}/${clip.id}:${String(upTo)}`,
+        () => quick.hear(sound.slice(0, upTo), at).catch(() => ""),
       );
       later(now + took, () => {
         captioning = false;
