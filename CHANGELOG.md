@@ -5,6 +5,19 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Added
+
+- `npx voice` opens the talk page in the browser (`--no-open` not to), shows its address on a
+  line of its own, underlined and clickable where the terminal can, and says when a newer
+  version is out, with the command to update (asked of npm at most once a day; never in CI, or
+  with `VOICE_NO_UPDATE_CHECK`). Its lines are in colour in a terminal, and plain where piped or
+  with `NO_COLOR`.
+
+### Changed
+
+- The README installs with `--ignore-scripts`: onnxruntime-node's install script only fetches
+  GPU libraries on Linux that voice doesn't use, and npm warned about it.
+
 ## 0.4.0 (2026-12-21)
 
 ### Fixed

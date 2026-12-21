@@ -24,9 +24,13 @@ export function progressLines(status: EngineStatus, left: string | null, colour 
   const c = (code: string, s: string) => (colour ? `\x1b[${code}m${s}\x1b[0m` : s);
   const { got, total } = totals(status.downloads);
   const name = Math.max(...status.downloads.map((d) => d.label.length));
-  const lines = [`Getting the voice models, once: ${mb(total)} into`, tilde(status.dir), ""];
+  const lines = [
+    `${c("1", "Getting the voice models")}, once: ${mb(total)} into`,
+    c("2", tilde(status.dir)),
+    "",
+  ];
   for (const d of status.downloads) {
-    const head = `  ${d.label.padEnd(name)}  ${PURPOSE[d.role].padEnd(20)}`;
+    const head = `  ${d.label.padEnd(name)}  ${c("2", PURPOSE[d.role].padEnd(20))}`;
     if (d.state === "failed" || d.state === "unavailable") {
       lines.push(
         `${head}${d.state === "failed" ? c("31", "failed") : c("2", "not available here")}`,
@@ -46,7 +50,8 @@ export function progressLines(status: EngineStatus, left: string | null, colour 
     lines.push(`${head}${bar} ${size}`);
   }
   lines.push("", `  ${[`${mb(got)} of ${mb(total)}`, left].filter(Boolean).join(" · ")}`);
-  lines.push(`  ${canTalk(status)}`);
+  const talk = canTalk(status);
+  lines.push(`  ${talk.startsWith("You can talk now") ? c("32", talk) : talk}`);
   return lines;
 }
 

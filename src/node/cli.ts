@@ -14,6 +14,8 @@ import { commandAgent } from "./command.ts";
 import { defaultVoiceDir } from "./engine.ts";
 import { phonon } from "./models/phonon.ts";
 import { showDownloads } from "./progress.ts";
+import { openBrowser, styler } from "./terminal.ts";
+import { laterVersion } from "./update-check.ts";
 import { askSetup, hasModels, savedSetup, saveSetup } from "./setup-prompt.ts";
 import { mb } from "../downloads.ts";
 import { SETUPS, setupBytes, type Setup } from "./setups.ts";
@@ -36,6 +38,7 @@ Serving:
   --setup <setup>      Which models: recommended (all, about ${mb(setupBytes("recommended"))}), smaller (no Parakeet)
                        or lightest (no Parakeet, the computer's own voice). Asked the first
                        time in a terminal; recommended where it can't ask.
+  --no-open            Don't open the page in the browser (it is, in a terminal).
   -h, --help
 
 wavs: one WAV for each line of a file, for tests (@heyanurai/voice/testing). A "…" in a
@@ -60,6 +63,7 @@ const { values, positionals } = parseArgs({
     voice: { type: "string" },
     "pause-ms": { type: "string" },
     setup: { type: "string" },
+    "no-open": { type: "boolean" },
     help: { type: "boolean", short: "h" },
   },
 });
@@ -76,7 +80,7 @@ try {
   createRequire(import.meta.url).resolve("onnxruntime-node");
 } catch {
   process.stderr.write(
-    "The models need onnxruntime-node beside this package:\n  npm install @heyanurai/voice onnxruntime-node\n",
+    "The models need onnxruntime-node beside this package:\n  npm install @heyanurai/voice onnxruntime-node --ignore-scripts\n",
   );
   process.exit(1);
 }
@@ -145,8 +149,24 @@ const server = await serve({
   process.stderr.write(`Couldn't start: ${e instanceof Error ? e.message : String(e)}\n`);
   process.exit(1);
 });
-process.stdout.write(`Talk at ${server.url}\n`);
-process.stdout.write(`Agents: ${agents.map((a) => a.label).join(", ")}. Pick one on the page.\n`);
+// The address first and plain to see, clickable where the terminal can, and opened for them.
+const look = styler();
+const pkg = createRequire(import.meta.url)("../../package.json") as {
+  name: string;
+  version: string;
+};
+const later = process.stdout.isTTY ? await laterVersion(pkg.name, pkg.version, dir) : null;
+if (later)
+  process.stdout.write(
+    `${look.yellow(`A newer ${pkg.name} is out: ${later} (you have ${pkg.version}).`)}\n` +
+      `Update with: ${look.bold(`npm install ${pkg.name}@latest`)}\n`,
+  );
+const opening = !!process.stdout.isTTY && !values["no-open"] && !process.env.CI;
+process.stdout.write(
+  `\n  ${look.bold("Talk at")}  ${look.link(server.url)}${opening ? look.dim("  (opening in your browser)") : ""}\n` +
+    `  ${look.dim(`Agents: ${agents.map((a) => a.label).join(", ")}. Pick one on the page.`)}\n\n`,
+);
+if (opening) openBrowser(server.url);
 
 // The models' download, model by model, until they are all here.
 if (process.stdout.isTTY) {
