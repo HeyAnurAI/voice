@@ -37,10 +37,7 @@ import {
   STILL_MS,
   TICK_MS,
   VOICELESS_MS,
-  askAgain,
   turnWait,
-  verdictSure,
-  type Verdict,
 } from "./turn-end.ts";
 import type {
   Agent,
@@ -119,7 +116,7 @@ export class Conversation {
   /** The turn heard ahead, from the moment the sound dropped (`at`, the last loud moment it follows). */
   private early: { at: number; heard: Promise<string>; text?: string } | null = null;
   /** Whether the turn sounds finished, asked once the sound dropped (`at`); `sure` comes later. */
-  private verdict: Verdict | null = null;
+  private verdict: { at: number; sure?: number | null } | null = null;
   /** Since when the words heard have been the same, the loudest the turn has been, and when it began. */
   private sameSince = 0;
   private peak = 0;
@@ -752,23 +749,12 @@ export class Conversation {
     // hangs mid-thought. Asked once the sound drops; the pause decides until it answers.
     const finished = this.o.engine.finished;
     if (finished && now - this.lastLoud > ASK_MS && this.verdict?.at !== this.lastLoud) {
-      const verdict: Verdict = { at: this.lastLoud };
+      const verdict: { at: number; sure?: number | null } = { at: this.lastLoud };
       this.verdict = verdict;
       void finished({ ms: now - this.spokeAt + BEFORE_MS })
         .catch(() => null)
         .then((sure) => {
           verdict.sure = sure;
-        });
-    }
-    // Very unfinished, so soon after the last word? Asked again before the turn is waited on.
-    const v = this.verdict?.at === this.lastLoud ? this.verdict : null;
-    if (finished && v && askAgain(v, now - this.lastLoud)) {
-      const again: { sure?: number | null } = {};
-      v.again = again;
-      void finished({ ms: now - this.spokeAt + BEFORE_MS })
-        .catch(() => null)
-        .then((sure) => {
-          again.sure = sure;
         });
     }
     // The sound has dropped: the turn's hearing starts now, so that if this is the pause it is
@@ -802,7 +788,7 @@ export class Conversation {
       // The turn's own hearing, to its pause: captions may not have the last words yet. Heard as
       // nothing, so soon after the last word, it isn't believed: the pause decides.
       heardAll: this.early?.at === this.lastLoud && !!this.early.text?.trim(),
-      sure: verdictSure(this.verdict?.at === this.lastLoud ? this.verdict : null),
+      sure: this.verdict?.at === this.lastLoud ? this.verdict.sure : undefined,
     });
     if (
       now - this.lastLoud > wait ||

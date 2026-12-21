@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MID_MS, askAgain, turnWait, verdictSure } from "./turn-end.ts";
+import { MID_MS, turnWait } from "./turn-end.ts";
 
 describe("when a turn is over", () => {
   const pauseMs = 800;
@@ -31,29 +31,5 @@ describe("when a turn is over", () => {
   it("waits on a line ending on 'about', however finished it sounds", () => {
     expect(turnWait({ pauseMs, heard: "tell me more about", sure: 0.9 })).toBe(800 + MID_MS);
     expect(turnWait({ pauseMs, heard: "zoom in", heardAll: true, sure: 0.9 })).toBe(0);
-  });
-});
-
-describe("which of the engine's answers a turn goes by", () => {
-  it("is the first, unless it says very unfinished", () => {
-    expect(verdictSure({ at: 0, sure: 0.9 })).toBe(0.9);
-    expect(verdictSure({ at: 0, sure: 0.3 })).toBe(0.3);
-    expect(verdictSure({ at: 0 })).toBeUndefined();
-    expect(verdictSure(null)).toBeUndefined();
-  });
-
-  it("asks again before waiting long on a very unfinished one, and goes by that", () => {
-    const v: Parameters<typeof askAgain>[0] = { at: 0, sure: 0.04 };
-    // Until asked again and answered, there is none to go by: the pause decides.
-    expect(verdictSure(v)).toBeUndefined();
-    expect(askAgain(v, 40)).toBe(false);
-    expect(askAgain(v, 120)).toBe(true);
-    v.again = {};
-    expect(askAgain(v, 400)).toBe(false);
-    v.again.sure = 0.7;
-    expect(verdictSure(v)).toBe(0.7);
-    v.again.sure = 0.02;
-    expect(verdictSure(v)).toBe(0.02);
-    expect(askAgain({ at: 0, sure: 0.6 }, 400)).toBe(false);
   });
 });
