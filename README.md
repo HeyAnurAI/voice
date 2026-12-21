@@ -78,6 +78,32 @@ doesn't use, and the npm warning about it.
 The page reaches the engine through `remoteEngine(call)`, whatever carries the calls:
 Electron's IPC, a socket, or the engine as a process of its own (`serveStdio`).
 
+## How quickly it answers
+
+Everything on one Mac (an M4 with 16 GB): the default setup's models (Moonshine, Parakeet,
+Silero, Smart Turn, Phonon) and Qwen3 4B Instruct in Ollama as the agent. Forty short lines
+(commands and questions) were said to a real conversation in five ElevenLabs voices, American,
+British and Australian: 186 turns timed. The 14 commands ("stop", "that's enough") are the
+conversation's own and have no reply to time.
+
+|                                                   | Median     | p90        |
+| ------------------------------------------------- | ---------- | ---------- |
+| **From the last word to the reply's first sound** | **1.17 s** | **1.82 s** |
+| Waiting for the turn to end                       | 0.50 s     | 0.67 s     |
+| Hearing the turn (during that wait)               | 0.09 s     | 0.20 s     |
+| The agent's first word                            | 0.07 s     | 0.12 s     |
+| The agent's first sentence                        | 0.34 s     | 0.71 s     |
+| Its first sound, once the sentence is written     | 0.26 s     | 0.41 s     |
+| Hearing + first word + first sound                | 0.45 s     | 0.69 s     |
+
+The last row is how [Micdrop's local figures](https://micdrop.dev/docs/local-models/performance)
+add up (0.5 to 0.6 s on an M2): it leaves out the wait for the turn to end and the time to write
+the first sentence, which the first row counts. Parakeet hears each turn while the pause is
+still being waited out, so the surer model costs no time at the end.
+
+One run on one Mac, of short lines, with a short spoken-answer prompt: time it on yours with
+`scripts/latency` (it needs the models and Ollama).
+
 ## A server
 
 `serve` gives the same thing from your own code: a talk page at `/`, the engine at

@@ -75,7 +75,7 @@ it("times each turn of a fully local voice", async () => {
     const bytes = Uint8Array.from(atob((await call.line?.(name)) as string), (c) =>
       c.charCodeAt(0),
     );
-    // The events as the conversation gives them: the kit's timeline stamps its own ms on each.
+    // Each turn's own hearing, as the conversation tells it.
     const hearings: { ms: number; audioMs: number }[] = [];
     const talk = await TestConversation.start({
       engine,
@@ -111,15 +111,14 @@ it("times each turn of a fully local voice", async () => {
         .slice(from)
         .filter((e) => e.kind === "speaking")
         .map((e) => ("text" in e ? e.text : ""));
-      // From the last of the voice in the recording to the reply's first sound (the timeline's
-      // ms is since the start, on both).
+      // From the last of the voice in the recording to the reply's first sound, both since the start.
       const lastWord = played.end - trailing(bytes);
       if (i > 0)
         rows.push({
           line: name,
           heard: talk.turns[0]?.heard ?? "",
           reply: said.join(" "),
-          fromLastWordMs: Math.round(sound.ms - lastWord),
+          fromLastWordMs: Math.round(sound.sinceStartMs - lastWord),
           // The turn's own hearing: how long it took, for how much sound (it runs in the pause).
           ...(hearings.length
             ? { hearingTookMs: hearings.at(-1)?.ms, hearingAudioMs: hearings.at(-1)?.audioMs }
