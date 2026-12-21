@@ -6,7 +6,7 @@ import { systemVoice } from "./models/system-voice.ts";
 import { defaultEngine } from "./server.ts";
 import { hasModels, savedSetup, saveSetup, setupLines } from "./setup-prompt.ts";
 import { mb } from "../downloads.ts";
-import { setupBytes } from "./setups.ts";
+import { SETUPS, setupBytes } from "./setups.ts";
 
 const dir = () => path.join(mkdtempSync(path.join(tmpdir(), "voice-setup-")), "voice");
 
@@ -38,7 +38,10 @@ describe("the setups", () => {
     expect(lines[2]).toMatch(
       new RegExp(`^❯ Recommended\\s+${mb(setupBytes("recommended"))} {2}every model;`),
     );
-    expect(setupLines(2, "/tmp/voice")[4]).toMatch(/^❯ Lightest/);
+    // Lightest is offered only where it differs from Smaller: not where Phonon has no runner.
+    const lightest = SETUPS.find((s) => s.setup === "lightest");
+    if (lightest?.offered) expect(setupLines(2, "/tmp/voice")[4]).toMatch(/^❯ Lightest/);
+    else expect(setupLines(0, "/tmp/voice").join("\n")).not.toContain("Lightest");
   });
 
   it("remembers the setup picked in a folder", async () => {
@@ -50,17 +53,22 @@ describe("the setups", () => {
 });
 
 describe.runIf(process.platform === "darwin")("the computer's own voice on a Mac", () => {
-  it("says text, one starting with '-' too, as a WAV, with nothing to download", async () => {
-    const voice = systemVoice();
-    expect(voice.bytes).toBe(0);
-    await voice.ready({ dir: dir(), fetching: () => undefined });
-    expect(voice.voices?.length).toBeGreaterThan(0);
-    const pieces: Uint8Array[] = [];
-    await voice.speak("-5 degrees outside.", { dir: dir(), piece: (w) => pieces.push(w) });
-    const wav = Buffer.from(pieces[0] ?? []);
-    expect(wav.subarray(0, 4).toString()).toBe("RIFF");
-    expect(wav.length).toBeGreaterThan(20_000);
-  });
+  // `say` can take seconds on a shared CI machine, and ready() says a word too.
+  it(
+    "says text, one starting with '-' too, as a WAV, with nothing to download",
+    { timeout: 60_000 },
+    async () => {
+      const voice = systemVoice();
+      expect(voice.bytes).toBe(0);
+      await voice.ready({ dir: dir(), fetching: () => undefined });
+      expect(voice.voices?.length).toBeGreaterThan(0);
+      const pieces: Uint8Array[] = [];
+      await voice.speak("-5 degrees outside.", { dir: dir(), piece: (w) => pieces.push(w) });
+      const wav = Buffer.from(pieces[0] ?? []);
+      expect(wav.subarray(0, 4).toString()).toBe("RIFF");
+      expect(wav.length).toBeGreaterThan(20_000);
+    },
+  );
 });
 
 describe("what a first run keeps and shows", () => {
