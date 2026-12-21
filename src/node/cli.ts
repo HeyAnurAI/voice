@@ -32,7 +32,7 @@ Serving:
   --agent "<command>"  Another agent: a command run for each line, the line on its stdin,
                        its stdout said as it comes. Claude Code, Codex and Gemini are
                        offered by themselves when they are installed.
-  --port <port>        4400 by default.
+  --port <port>        4400 by default, or the next free one.
   --host <host>        127.0.0.1 by default: this computer only.
   --dir <folder>       Where the models are kept (${defaultVoiceDir()}).
   --setup <setup>      Which models: recommended (all, about ${mb(setupBytes("recommended"))}), smaller (no Parakeet)
@@ -140,15 +140,25 @@ const agents = [
     : []),
   ...(await installedAgents()),
 ];
-const server = await serve({
-  engine,
-  agents,
-  ...(values.port ? { port: Number(values.port) } : {}),
-  ...(values.host ? { host: values.host } : {}),
-}).catch((e: unknown) => {
-  process.stderr.write(`Couldn't start: ${e instanceof Error ? e.message : String(e)}\n`);
+// 4400 unless given; when another run has it, the next free one up to 4409.
+const ports = values.port ? [Number(values.port)] : Array.from({ length: 10 }, (_, i) => 4400 + i);
+async function listen(): Promise<Awaited<ReturnType<typeof serve>>> {
+  for (const port of ports) {
+    const host = values.host ? { host: values.host } : {};
+    const started = await serve({ engine, agents, port, ...host }).catch((e: unknown) => e);
+    if (!(started instanceof Error)) return started as Awaited<ReturnType<typeof serve>>;
+    const busy = (started as NodeJS.ErrnoException).code === "EADDRINUSE";
+    if (busy && port !== ports.at(-1)) continue;
+    process.stderr.write(
+      busy
+        ? `Couldn't start: port ${String(port)} is in use. Pick another with --port <port>.\n`
+        : `Couldn't start: ${started.message}\n`,
+    );
+    process.exit(1);
+  }
   process.exit(1);
-});
+}
+const server = await listen();
 // The address first and plain to see, clickable where the terminal can, and opened for them.
 const look = styler();
 const pkg = createRequire(import.meta.url)("../../package.json") as {

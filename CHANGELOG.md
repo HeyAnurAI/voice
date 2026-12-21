@@ -5,6 +5,11 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Fixed
+
+- `npx voice` starts on the next free port (up to 4409) when 4400 is taken, instead of
+  stopping; with `--port` it says that port is in use.
+
 ## 1.0.0 (2026-12-21)
 
 ### Fixed
