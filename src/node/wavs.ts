@@ -41,7 +41,7 @@ export async function makeWavs({
   const files: string[] = [];
   const taken = new Set<string>();
   for (const line of lines) {
-    const pieces = line.split(/\s*(?:…|\.\.\.)\s*/);
+    const pieces = line.split(/…|\.\.\./).map((p) => p.trim());
     let pcm: Int16Array = new Int16Array(0);
     let rate = RATE;
     for (let i = 0; i < pieces.length; i++) {

@@ -62,4 +62,18 @@ describe("making WAVs to test with", () => {
       if (key) process.env.ELEVENLABS_API_KEY = key;
     }
   });
+
+  it("reads a line of many spaces at once", async () => {
+    const out = mkdtempSync(path.join(tmpdir(), "voice-wavs-"));
+    const said: string[] = [];
+    const from = Date.now();
+    await makeWavs({
+      lines: [`a${" ".repeat(200_000)}b ... c`],
+      out,
+      by: { part: toneVoice(said) },
+      pauseMs: 10,
+    });
+    expect(Date.now() - from).toBeLessThan(2000);
+    expect(said).toHaveLength(2);
+  });
 });

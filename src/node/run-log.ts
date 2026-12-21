@@ -21,7 +21,8 @@ export type RunLog = {
  * afterwards. Logs older than a week are removed. Writing never throws.
  */
 export async function runLog(dir: string = defaultLogDir()): Promise<RunLog> {
-  await mkdir(dir, { recursive: true }).catch(() => undefined);
+  // This person's only: it holds what they said, and a temporary folder can be shared (Linux).
+  await mkdir(dir, { recursive: true, mode: 0o700 }).catch(() => undefined);
   const now = Date.now();
   for (const name of await readdir(dir).catch(() => [] as string[])) {
     if (!name.endsWith(".jsonl")) continue;
@@ -37,7 +38,7 @@ export async function runLog(dir: string = defaultLogDir()): Promise<RunLog> {
     file,
     write: (what, data = {}) => {
       const line = `${JSON.stringify({ t: new Date().toISOString(), what, ...data })}\n`;
-      queue = queue.then(() => appendFile(file, line).catch(() => undefined));
+      queue = queue.then(() => appendFile(file, line, { mode: 0o600 }).catch(() => undefined));
     },
   };
 }

@@ -40,8 +40,8 @@ export type AgentChoice = {
 const BY_VOICE =
   "You are being talked to by voice: answer in a sentence or two of plain spoken words, with no Markdown, lists or code.";
 
-/** A model or effort as a command is given it: names only, never anything a shell reads. */
-const SAFE = /^[\w.:-]+$/;
+/** A model, effort or conversation as a command is given it: a name, never an option or anything a shell reads. */
+const SAFE = /^\w[\w.:-]*$/;
 const safe = (value: string | undefined) => (value && SAFE.test(value) ? value : undefined);
 
 /** Says back what was heard: the voice tried alone, before an agent is given. */
@@ -96,7 +96,7 @@ async function* claudeReply(
       if (one.trim()) yield `${one}\n`;
       return;
     }
-    if (typeof j.session_id === "string" && j.session_id) onSession(j.session_id);
+    if (typeof j.session_id === "string" && SAFE.test(j.session_id)) onSession(j.session_id);
     // A helper agent's words are its own, not the reply.
     if (j.type === "stream_event" && !j.parent_tool_use_id) {
       const e = j.event;
@@ -352,7 +352,9 @@ function rememberingAgent(o: {
         const run = (resume: string | null) => {
           last = startCommand(o.command(resume, model, effort), o.cwd ? { cwd: o.cwd } : {});
           return eventLines(last.ask(`${line}\n`, turn.signal), (e) =>
-            o.said(e, (id) => (it.id = id)),
+            o.said(e, (id) => {
+              if (SAFE.test(id)) it.id = id;
+            }),
           );
         };
         const resume = it.id;

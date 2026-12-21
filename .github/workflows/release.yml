@@ -1,6 +1,8 @@
 # A version tag (pushed by `pnpm release`) is tested, published to npm with provenance, and
 # given a GitHub Release with its changelog section. npm trusts this workflow (trusted
 # publishing), so no token is kept anywhere.
+#
+# Actions are pinned to a commit, as a tag can be moved: change the commit and its version together.
 name: Release
 
 on:
@@ -8,16 +10,16 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 jobs:
-  publish:
+  # Tested without the right to publish, which only the job after it has.
+  test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -33,6 +35,22 @@ jobs:
         run: |
           npx --yes npm@latest publish --dry-run 2>&1 | tee publish.txt
           ! grep -q "auto-corrected" publish.txt
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
       # Trusted publishing needs npm 11.5.1 or later.
       - run: npm install --global npm@latest
       - run: npm publish

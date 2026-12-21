@@ -56,7 +56,7 @@ const MADE_UP = new Set(
 );
 export const madeUp = (line: string) => MADE_UP.has(words(line).join(" "));
 /** A reply's closing word after its step: "Done.", "OK." */
-export const closing = (text: string) => /^\s*(done|ok|okay)?[.!]?\s*$/i.test(text);
+export const closing = (text: string) => /^(done|ok|okay)?[.!]?$/i.test(text.trim());
 /** Words that stop a reply by themselves. "That's enough" does, by its "enough". */
 const STOPPERS = new Set("stop wait pause enough cancel quiet no".split(" "));
 
@@ -143,7 +143,11 @@ export function namesFixed(heard: string, names: readonly string[]): string {
       }
   }
   if (!best) return heard;
-  const end = /[.,!?]+$/.exec(spoken[best.to - 1] ?? "")?.[0] ?? "";
+  // Its closing marks, from the end back: /[.,!?]+$/ tries again from each mark of a long run.
+  const last = spoken[best.to - 1] ?? "";
+  let marks = last.length;
+  while (marks > 0 && ".,!?".includes(last.charAt(marks - 1))) marks--;
+  const end = last.slice(marks);
   return [...spoken.slice(0, best.from), best.name + end, ...spoken.slice(best.to)].join(" ");
 }
 
@@ -157,12 +161,31 @@ const sounds = (s: string) =>
     .replace(/[ckq]+/g, "k")
     .replace(/(.)\1+/g, "$1");
 
+/**
+ * Markdown's links as their words: "[the plan](https://…)" is "the plan". Read once, whatever
+ * is in it: as a pattern, every "[" never closed was read to the end of the text.
+ */
+function linksAsWords(text: string): string {
+  let out = "";
+  let at = 0;
+  let close = -1;
+  for (let open = text.indexOf("["); open >= 0; open = text.indexOf("[", open + 1)) {
+    if (open < at) continue;
+    if (close <= open) close = text.indexOf("]", open + 1);
+    if (close < 0) break;
+    if (close === open + 1 || text[close + 1] !== "(") continue;
+    const end = text.indexOf(")", close + 2);
+    if (end < 0) break;
+    out += text.slice(at, open) + text.slice(open + 1, close);
+    at = end + 1;
+  }
+  return out + text.slice(at);
+}
+
 /** A reply as it should sound, not look: Markdown's marks, code and emoji out. */
 export function spokenText(text: string): string {
   return (
-    text
-      .replace(/```[\s\S]*?```/g, " ")
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    linksAsWords(text.replace(/```[\s\S]*?```/g, " "))
       .replace(/[*_`#>|]+/g, "")
       .replace(/\p{Extended_Pictographic}/gu, "")
       // Status and plan signs that aren't emoji, so they're never read aloud (38.29, 38.18).

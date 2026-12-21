@@ -248,6 +248,27 @@ posix("Claude Code's session over a conversation", () => {
     }
   });
 
+  it("keeps its own id when the one Claude gives is no plain name", async () => {
+    writeFileSync(log, "");
+    process.env.VOICE_TEST_LOG = log;
+    process.env.VOICE_TEST_STREAM = "1";
+    try {
+      for (const id of ["x; echo ran", "--model"]) {
+        process.env.VOICE_TEST_OWNID = id;
+        const claude = claudeCodeAgent({ startAhead: false });
+        const turn = { signal, messages: [], conversationId: "c" };
+        await run(claude.agent("first", turn));
+        await run(claude.agent("second", turn));
+      }
+      const resumed = [...readFileSync(log, "utf8").matchAll(/--resume (\S+)/g)].map((r) => r[1]);
+      expect(resumed).toHaveLength(2);
+      for (const id of resumed) expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    } finally {
+      delete process.env.VOICE_TEST_STREAM;
+      delete process.env.VOICE_TEST_OWNID;
+    }
+  });
+
   it("runs one turn at a time: the second waits for the first to end", async () => {
     writeFileSync(log, "");
     process.env.VOICE_TEST_LOG = log;
