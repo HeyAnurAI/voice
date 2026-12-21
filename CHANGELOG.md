@@ -5,6 +5,8 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+## 1.1.0 (2026-12-21)
+
 ### Changed
 
 - Codex and Gemini keep the conversation, as Claude Code does: each line goes on in it, so a
