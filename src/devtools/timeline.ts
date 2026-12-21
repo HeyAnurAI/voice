@@ -341,8 +341,10 @@ export class Timeline {
   }
 
   toJSON(): DevtoolsRecording {
+    /* eslint-disable @typescript-eslint/no-unnecessary-condition -- outside a page there may be no location or navigator */
     const where = globalThis.location?.pathname;
     const agent = globalThis.navigator?.userAgent;
+    /* eslint-enable @typescript-eslint/no-unnecessary-condition */
     return {
       format: "heyanurai-voice/devtools",
       version: 1,

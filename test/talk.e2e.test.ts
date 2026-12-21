@@ -112,7 +112,7 @@ describe("the talk page", () => {
     // A picker in use still says what is true: "loading" becomes "here" while it has focus.
     await page.focus("#model-speak");
     await page.waitForFunction(
-      () => document.querySelector("#model-speak option")?.textContent?.endsWith("here"),
+      () => document.querySelector("#model-speak option")?.textContent.endsWith("here"),
       null,
       { timeout: 10_000 },
     );

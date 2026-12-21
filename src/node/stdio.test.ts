@@ -32,7 +32,7 @@ it("answers only the engine's own calls", async () => {
     { id: "b", call: "toString", args: {} },
     { id: "c", call: "status", args: {} },
   ]);
-  const by = Object.fromEntries(said.map((m) => [m.id, m]));
+  const by = Object.fromEntries(said.map((m) => [String(m.id), m] as const));
   expect(by.a).toEqual({ id: "a", error: "No such call." });
   expect(by.b).toEqual({ id: "b", error: "No such call." });
   expect(by.c?.result).toBeDefined();

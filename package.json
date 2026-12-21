@@ -82,6 +82,7 @@
     "test:e2e": "pnpm build && vitest run --config vitest.e2e.config.ts",
     "eval": "node scripts/eval.ts",
     "format:check": "prettier --check .",
+    "lint": "pnpm build && eslint .",
     "check:downloads": "node scripts/check-downloads.mjs"
   },
   "publishConfig": {
@@ -99,12 +100,16 @@
     }
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@types/node": "26.6.12",
     "@vitest/browser-playwright": "5.1.2",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
     "onnxruntime-node": "1.31.1",
     "playwright": "1.66.0",
     "prettier": "3.10.3",
     "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
     "vitest": "5.1.2"
   }
 }

@@ -75,6 +75,7 @@ export function startCommand(command: string, options: { cwd?: string } = {}): C
           }
           const code = await ended;
           // It failed without a word: why, so the person hears it rather than nothing.
+          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- the signal can abort while the run goes on
           if (!said && code !== 0 && !signal.aborted)
             yield { kind: "error" as const, message: why(errors) };
         } finally {
@@ -106,6 +107,7 @@ export function commandAgent(command: string, options: { cwd?: string } = {}): A
 /** The last thing a tool said went wrong, as plain words: colours out, one line. */
 function why(errors: string): string {
   const lines = errors
+    // eslint-disable-next-line no-control-regex -- the escape that starts a terminal colour
     .replace(/\u001b\[[0-9;]*m/g, "")
     .split("\n")
     .map((l) => l.trim())

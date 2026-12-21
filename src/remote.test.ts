@@ -46,6 +46,7 @@ describe("an agent reached at a URL", () => {
       conversationId: "c",
     }) as AsyncIterable<unknown>;
     for await (const _ of answer) break;
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- the server's handler sets closed
     for (let i = 0; i < 50 && !closed; i++) await new Promise((r) => setTimeout(r, 20));
     server.close();
     expect(closed).toBe(true);

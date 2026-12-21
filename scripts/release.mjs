@@ -34,7 +34,10 @@ export function next(version, kind) {
 
 const UNRELEASED = /^## Unreleased\n([\s\S]*?)(?=^## |(?![\s\S]))/m;
 
-/** The changelog with its Unreleased section given to `version`, and a fresh empty one above it. */
+/**
+ * The changelog with its Unreleased section given to `version`, and a fresh empty one above it.
+ * @param {string} changelog @param {string} version @param {string} date
+ */
 export function promote(changelog, version, date) {
   const m = UNRELEASED.exec(changelog);
   if (!m?.[1]?.trim())
@@ -42,7 +45,10 @@ export function promote(changelog, version, date) {
   return changelog.replace(UNRELEASED, `## Unreleased\n\n## ${version} (${date})\n${m[1]}`);
 }
 
-/** A version's section of the changelog, without its heading. */
+/**
+ * A version's section of the changelog, without its heading.
+ * @param {string} changelog @param {string} version
+ */
 export function notes(changelog, version) {
   const at = changelog.split("\n").findIndex((l) => l.startsWith(`## ${version} `));
   if (at < 0) throw new Error(`The changelog has no section for ${version}.`);

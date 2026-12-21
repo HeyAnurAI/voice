@@ -1,0 +1,7 @@
+{
+  // The scripts' own project, so the linter can read their types (the build and `tsc` leave them
+  // out). allowJs gives release.test.ts the types of the release.mjs it tests.
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "allowJs": true },
+  "include": ["."]
+}

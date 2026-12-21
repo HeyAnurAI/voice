@@ -95,6 +95,7 @@ function toRunLog(e: ConversationEvent): void {
   }, 1000);
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- the caller names the element it expects
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 /** An element with these properties and children. */
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -353,7 +354,7 @@ function renderTune(a: AgentInfo | undefined): void {
   effort.replaceChildren(
     el("option", { value: "", selected: !a.effort }, OWN),
     ...efforts.map((e) =>
-      el("option", { value: e, selected: e === a.effort }, e[0]?.toUpperCase() + e.slice(1)),
+      el("option", { value: e, selected: e === a.effort }, e.charAt(0).toUpperCase() + e.slice(1)),
     ),
   );
   effort.disabled = !efforts.length;

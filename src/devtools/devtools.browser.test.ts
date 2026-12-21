@@ -60,7 +60,7 @@ const panel = () => document.querySelector(TAG) as DevtoolsElement;
 const shadow = () => panel().shadowRoot as ShadowRoot;
 const $ = (css: string) => shadow().querySelector<HTMLElement>(css);
 const $$ = (css: string) => [...shadow().querySelectorAll<HTMLElement>(css)];
-const text = (css: string) => $$(css).map((e) => e.textContent ?? "");
+const text = (css: string) => $$(css).map((e) => e.textContent);
 
 const planner: Agent = async function* () {
   yield { kind: "step", label: "Moving an event" };

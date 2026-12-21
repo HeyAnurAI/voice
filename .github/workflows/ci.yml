@@ -30,6 +30,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
+      - run: pnpm lint
       - run: pnpm test
       # npm would publish something other than package.json says (0.3.0 lost its `voice` command).
       - if: runner.os == 'Linux'

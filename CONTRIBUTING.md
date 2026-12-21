@@ -5,6 +5,7 @@ pnpm install
 pnpm test          # builds, type-checks, and runs the rules, the engine and the server
 pnpm test:browser  # conversations in headless Chromium with a fake microphone
 pnpm test:e2e      # builds the package and talks to its console
+pnpm lint          # builds, then ESLint with type information over src, test and scripts
 pnpm eval          # recorded speech through the turn-taking, beside the baseline (local)
 ```
 

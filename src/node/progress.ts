@@ -46,7 +46,7 @@ export function progressLines(status: EngineStatus, left: string | null, colour 
         ? `${mb(d.total).padStart(13)} ${c("32", "✓")}`
         : d.state === "waiting"
           ? `${mb(d.total).padStart(13)} ${c("2", "waiting")}`
-          : `${`${String(Math.round(d.got / 1e6))} / ${mb(d.total)}`.padStart(13)}`;
+          : `${String(Math.round(d.got / 1e6))} / ${mb(d.total)}`.padStart(13);
     lines.push(`${head}${bar} ${size}`);
   }
   lines.push("", `  ${[`${mb(got)} of ${mb(total)}`, left].filter(Boolean).join(" · ")}`);
@@ -82,6 +82,7 @@ const clip = (line: string, width: number) => {
  */
 export function showDownloads(engine: VoiceEngine, out: NodeJS.WriteStream = process.stdout) {
   // The block needs room: 80 columns, and rows for five models with a failure each.
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-conversion, @typescript-eslint/no-unnecessary-condition -- piped, out has no isTTY, columns or rows
   const live = !!out.isTTY && (out.columns ?? 0) >= 80 && (out.rows ?? 0) >= 24;
   let drawn = 0;
   let shown = false;
@@ -100,7 +101,7 @@ export function showDownloads(engine: VoiceEngine, out: NodeJS.WriteStream = pro
     samples = sampled(samples, Date.now(), got);
     const done = !coming;
     if (live) {
-      const width = (out.columns ?? 80) - 1;
+      const width = out.columns - 1;
       const lines = (
         done ? endLines(now) : progressLines(now, timeLeft(samples, total - got), true)
       ).map((l) => clip(l, width));

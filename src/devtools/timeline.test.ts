@@ -47,6 +47,7 @@ describe("a conversation, turn by turn", () => {
         reply: "Done. I moved it.",
         said: 17,
         interrupted: false,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- vitest types its matchers as any
         numbers: expect.objectContaining({ ms: 1960, pauseMs: 400 }),
         done: true,
       },
@@ -101,7 +102,7 @@ describe("a conversation, turn by turn", () => {
 
   it("keeps the newest events past its limit, and every turn", () => {
     const t = new Timeline(3);
-    for (let i = 0; i < 5; i++) t.add({ kind: "heard", text: `${i}`, at: i });
+    for (let i = 0; i < 5; i++) t.add({ kind: "heard", text: String(i), at: i });
     expect(t.log.map((e) => e.at)).toEqual([2, 3, 4]);
     expect(t.turns).toHaveLength(5);
   });

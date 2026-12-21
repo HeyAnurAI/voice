@@ -198,6 +198,7 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
         if (model === null || model === "") delete tune.model;
         else if (typeof model === "string" && next.models?.some((m) => m.name === model))
           tune.model = model;
+        // eslint-disable-next-line @typescript-eslint/no-base-to-string -- whatever JSON was sent, said back
         else return send(res, 400, `${next.label} has no model ${String(model)}.`);
       }
       if (effort !== undefined || model !== undefined) {
@@ -207,6 +208,7 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
         else if (typeof wanted === "string" && allowed.includes(wanted)) tune.effort = wanted;
         else if (effort === undefined) delete tune.effort;
         else
+          // eslint-disable-next-line @typescript-eslint/no-base-to-string -- whatever JSON was sent, said back
           return send(res, 400, `${next.label} takes no effort ${String(wanted)} on this model.`);
       }
       tuned.set(next.id, tune);

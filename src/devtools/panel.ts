@@ -70,6 +70,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
   for (const [k, v] of Object.entries(props)) {
     if (v === undefined || v === false) continue;
     if (k === "style" || k.startsWith("data-") || k.startsWith("aria-") || k === "role")
+      // eslint-disable-next-line @typescript-eslint/no-base-to-string -- attributes are given as strings, numbers and true
       node.setAttribute(k, String(v));
     else Object.assign(node, { [k]: v });
   }
@@ -138,7 +139,7 @@ function eventText(e: ConversationEvent): string {
       return [s2(e.ms), ...parts].join(" · ");
     }
     case "ended":
-      return `${Math.round(e.ms / 1000)} s, ${e.turns} ${e.turns === 1 ? "reply" : "replies"}`;
+      return `${String(Math.round(e.ms / 1000))} s, ${String(e.turns)} ${e.turns === 1 ? "reply" : "replies"}`;
     case "error":
       return e.message;
     default:
@@ -147,7 +148,7 @@ function eventText(e: ConversationEvent): string {
 }
 
 const stamp = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}`;
+  `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}`;
 
 /** The element's class, made once and only in a browser: importing this file in Node is safe. */
 let made: CustomElementConstructor | null = null;
@@ -303,8 +304,8 @@ export function defineDevtools(): void {
       if (options.container && options.container !== document.body) this.dataset.inside = "";
       const k = kept();
       this.isOpen = options.open ?? k.open ?? true;
-      if (k.width) this.els.panel.style.width = `${k.width}px`;
-      if (k.height) this.els.panel.style.height = `${k.height}px`;
+      if (k.width) this.els.panel.style.width = `${String(k.width)}px`;
+      if (k.height) this.els.panel.style.height = `${String(k.height)}px`;
       this.timeline.seed(conversation.get().messages);
       if (this.isConnected) this.listen();
     }
@@ -317,7 +318,7 @@ export function defineDevtools(): void {
     private listen(): void {
       const conv = this.conv;
       if (!conv || this.stops.length) return;
-      const phaseOf = (s: ConversationState) => `${s.on}${s.micOn}${s.phase}`;
+      const phaseOf = (s: ConversationState) => `${String(s.on)}${String(s.micOn)}${s.phase}`;
       let phase = phaseOf(conv.get());
       this.timeline.setMessages(conv.get().messages);
       this.stops.push(
@@ -409,8 +410,8 @@ export function defineDevtools(): void {
         const dx = ev.clientX - from.x;
         const w = Math.max(340, Math.min(innerWidth - 32, from.w + (left ? dx : -dx)));
         const hh = Math.max(300, Math.min(innerHeight - 32, from.h - (ev.clientY - from.y)));
-        this.els.panel.style.width = `${Math.round(w)}px`;
-        this.els.panel.style.height = `${Math.round(hh)}px`;
+        this.els.panel.style.width = `${String(Math.round(w))}px`;
+        this.els.panel.style.height = `${String(Math.round(hh))}px`;
       });
       const done = () => {
         if (!from) return;
@@ -436,7 +437,7 @@ export function defineDevtools(): void {
     }
 
     private flash(button: HTMLButtonElement, text: string): void {
-      const was = button.dataset.label ?? button.textContent ?? "";
+      const was = button.dataset.label ?? button.textContent;
       button.dataset.label = was;
       button.textContent = text;
       if (this.flashTimer) clearTimeout(this.flashTimer);
@@ -536,7 +537,7 @@ export function defineDevtools(): void {
         logo(),
         "Voice",
         this.drawPhase(h("span", { className: "phase" }), state),
-        h("small", {}, `${turns.length} ${turns.length === 1 ? "turn" : "turns"}`),
+        h("small", {}, `${String(turns.length)} ${turns.length === 1 ? "turn" : "turns"}`),
       );
       if (!this.isOpen) return;
 
@@ -687,7 +688,7 @@ export function defineDevtools(): void {
                 h(
                   "div",
                   {},
-                  h("span", {}, s.text || `Step ${i + 1}`),
+                  h("span", {}, s.text || `Step ${String(i + 1)}`),
                   h("span", {}, `${s2(s.ms)} after asking`),
                 ),
               ),
@@ -750,7 +751,7 @@ export function defineDevtools(): void {
                   h("i", {
                     className: "tick step",
                     style: `left:${pct(at + s.ms)}`,
-                    title: s.text || `Step ${i + 1}`,
+                    title: s.text || `Step ${String(i + 1)}`,
                   }),
                 );
             });
@@ -812,7 +813,7 @@ export function defineDevtools(): void {
 
     private drawEvents(events: readonly ConversationEvent[]): void {
       const last = events.at(-1);
-      const drawn = `${events.length}:${events[0]?.at}:${last?.kind}:${last?.at}:${this.filter}`;
+      const drawn = `${String(events.length)}:${String(events[0]?.at)}:${String(last?.kind)}:${String(last?.at)}:${this.filter}`;
       if (drawn === this.eventsDrawn && this.els.events.firstChild) return;
       this.eventsDrawn = drawn;
       if (!events.length) {
