@@ -3,6 +3,33 @@
   "version": "1.1.0",
   "type": "module",
   "description": "Add voice conversations to your TypeScript app, as Pipecat does for Python: turn-taking, interruptions and spoken replies handled for you, with every speech model running locally.",
+  "keywords": [
+    "voice",
+    "voice-agent",
+    "voice-assistant",
+    "speech-to-text",
+    "text-to-speech",
+    "stt",
+    "tts",
+    "turn-taking",
+    "barge-in",
+    "conversational-ai",
+    "pipecat",
+    "local-first",
+    "on-device",
+    "onnx",
+    "deepgram",
+    "elevenlabs",
+    "openai",
+    "claude-code",
+    "typescript",
+    "nodejs",
+    "electron"
+  ],
+  "homepage": "https://github.com/HeyAnurAI/voice#readme",
+  "bugs": {
+    "url": "https://github.com/HeyAnurAI/voice/issues"
+  },
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -17,6 +44,8 @@
   },
   "files": [
     "dist",
+    "docs/add-voice.md",
+    "llms.txt",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
