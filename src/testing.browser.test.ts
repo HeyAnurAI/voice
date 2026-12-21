@@ -137,6 +137,22 @@ describe.runIf(inject("models"))("a voice flow on the real models", () => {
     expect(turn).toMatchObject({ command: "quiet", asked: false });
   }, 60_000);
 
+  it("stops a reply for a question about what it said a while ago", async () => {
+    // Every word of the question is in the reply's first sentence: only that sentence's echo
+    // can't still be in the microphone by the time it is asked.
+    const filler = Array.from({ length: 60 }, (_, i) => `Point ${String(i)}.`).join(" ");
+    open = await TestConversation.start({
+      engine,
+      agent: () => `First is scope, where you ask what's in and out of the design. ${filler}`,
+      fillers: false,
+    });
+    const reply = open.say(speech("what-are-the-risks-here"));
+    await open.next("speaking");
+    await open.play(speech("what-s-in-the-scope"), { delay: 7000 });
+    const turn = await reply;
+    expect(turn?.interrupted).toBe(true);
+  }, 60_000);
+
   it("waits through a pause mid-thought, and hears the line as one turn", async () => {
     open = await TestConversation.start({ engine, agent: () => "Two.", fillers: false });
     await open.say(speech("tell-me-more-about-the-waitlist-email"), { quietMs: 6000 });

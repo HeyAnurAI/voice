@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   levelShown,
   interrupts,
+  saidSince,
   namesFixed,
   firstClause,
   sentencesIn,
@@ -63,6 +64,27 @@ describe("a conversation's words", () => {
     expect(interrupts("Understood.", withIt)).toBe(false);
     // "That's enough" still stops it.
     expect(interrupts("That's enough, thanks.", withIt)).toBe(true);
+  });
+
+  it("hears the reply's echo only in what it said in the last seconds", () => {
+    // Two sentences: the first said from 0 to 4 s, the second from 4 s on, still being said.
+    const sentences = [
+      { text: "First is scope, where you ask what's in and out.", from: 0, to: 4000 },
+      { text: "Second is the proposed design.", from: 4000, to: 6000 },
+    ];
+    expect(saidSince(sentences, 0)).toBe(
+      "First is scope, where you ask what's in and out. Second is the proposed design.",
+    );
+    // From 2 s: the first sentence's second half, by how far into it each word ends.
+    expect(saidSince(sentences, 2000)).toBe(
+      "you ask what's in and out. Second is the proposed design.",
+    );
+    expect(saidSince(sentences, 4500)).toBe("is the proposed design.");
+    expect(saidSince(sentences, 7000)).toBe("");
+    // A question about what was said a while ago is the person's own words, so it stops the reply.
+    const scope = "what's in the scope?";
+    expect(interrupts(scope, sentences.map((s) => s.text).join(" "))).toBe(false);
+    expect(interrupts(scope, saidSince(sentences, 4500))).toBe(true);
   });
 
   it("goes on through what people say while listening, however many words, in any language", () => {
