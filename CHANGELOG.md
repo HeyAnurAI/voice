@@ -5,6 +5,12 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Fixed
+
+- The talk console's model pickers close when clicked away from: they were rebuilt every
+  second, even while open. A model getting ready says "loading", not "not ready", which now
+  means it failed (and says why).
+
 ### Added
 
 - A log of each run: `serve()` writes the page's events and each line asked of the agent, with
