@@ -5,6 +5,8 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+## 0.4.0 (2026-12-21)
+
 ### Fixed
 
 - The download's progress no longer misleads: a model that can't run on this computer (Phonon
