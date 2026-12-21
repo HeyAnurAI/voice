@@ -45,6 +45,7 @@
   "files": [
     "dist",
     "docs/add-voice.md",
+    "docs/recipes.md",
     "llms.txt",
     "README.md",
     "CHANGELOG.md",

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "@heyanurai/voice",
+  "description": "TypeScript library for voice conversations with any agent or LLM: turn-taking, interruptions (barge-in) and streamed spoken replies, in the browser, Electron and Node. Speech models run locally (Moonshine, Parakeet, Phonon, Silero, Smart Turn); Deepgram, OpenAI and ElevenLabs are optional.",
+  "excludeFolders": ["evals", "scripts", "test", "brand", "dist"],
+  "excludeFiles": ["CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md"],
+  "rules": [
+    "Run VoiceEngine and the speech models in Node or Electron's main process, never in the browser; the page uses Conversation with remoteEngine.",
+    "Stream the agent's reply as an AsyncIterable of text so the first sentence is spoken before the rest is written.",
+    "Stop the agent's work when Turn.signal aborts: the person talked over the reply or asked something else.",
+    "Map Conversation messages to chat history with content m.text.slice(0, m.settled): a reply cut short was heard only that far.",
+    "Never expose the engine's 'set' call to a page: switching voice off removes the models' files. Use engine.close() on shutdown.",
+    "Install onnxruntime-node beside the package for the local models, with --ignore-scripts."
+  ]
+}

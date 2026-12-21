@@ -5,6 +5,12 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Added
+
+- Recipes, `docs/recipes.md`, shipped in the package: whole examples with Claude, OpenAI, Ollama
+  and the Vercel AI SDK as the agent, React, Next.js, push to talk, your own model, and fixes for
+  common problems.
+
 ## 1.2.0 (2026-12-21)
 
 ### Added
