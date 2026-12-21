@@ -57,6 +57,8 @@ export type RoleModels = {
     label: string;
     about?: string;
     licence?: string;
+    /** The service it sends to; nothing for a part on this computer. */
+    sendsTo?: string;
     /** About how much it fetches. */
     bytes?: number;
     /** Whether its files are here; null when the part can't say. */
