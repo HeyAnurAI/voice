@@ -483,6 +483,30 @@ const applyFillers = () => {
 fillersOn.addEventListener("change", applyFillers);
 fillerWords.addEventListener("change", applyFillers);
 
+// --- Devtools -------------------------------------------------------------------
+
+/**
+ * The devtools panel over the page (@heyanurai/voice/devtools), each turn and where its time
+ * went: switched on here, or with ?devtools in the address. Loaded only when it is on.
+ */
+const devtoolsOn = $<HTMLInputElement>("devtoolsOn");
+let devtools: { unmount: () => void } | null = null;
+const applyDevtools = async () => {
+  kept.set("devtools", devtoolsOn.checked ? "1" : "0");
+  if (!devtoolsOn.checked) {
+    devtools?.unmount();
+    devtools = null;
+    return;
+  }
+  const { mountDevtools } = await import("../devtools/index.ts");
+  // Switched off again while it loaded: it stays off.
+  if (devtoolsOn.checked && !devtools) devtools = mountDevtools(conversation, { open: true });
+};
+devtoolsOn.checked =
+  kept.get("devtools") === "1" || new URLSearchParams(location.search).has("devtools");
+devtoolsOn.addEventListener("change", () => void applyDevtools());
+if (devtoolsOn.checked) void applyDevtools();
+
 // --- Devices ------------------------------------------------------------------
 
 /** Names show only once the microphone may be used: listed again after Talk. */
