@@ -10,6 +10,8 @@
   },
   "homepage": "https://github.com/HeyAnurAI/voice/blob/main/docs/add-voice.md",
   "repository": "https://github.com/HeyAnurAI/voice",
+  "privacyPolicyUrl": "https://github.com/HeyAnurAI/voice/blob/main/plugins/add-voice/README.md#what-it-sends-and-where",
+  "supportUrl": "https://github.com/HeyAnurAI/voice/issues",
   "license": "Apache-2.0",
   "keywords": ["voice", "speech", "voice-agent", "typescript", "electron"]
 }
