@@ -13,9 +13,9 @@ before 1.0, a minor release may change the interface, and says how here.
   and `dir`.
 - Devtools: `mountDevtools(conversation)` from `@heyanurai/voice/devtools` adds a panel that shows
   each turn as it happens, with a waterfall of where its time went, the median and p95, and every
-  event, and copies, saves and opens a conversation as JSON.
+  event, and copies, saves and opens a conversation as JSON. (#22)
 - `conversation.onEvent(tell)`: told of each event, as the `onEvent` option is, by something
-  added to a conversation the app already made; gives back a way to stop.
+  added to a conversation the app already made; gives back a way to stop. (#22)
 
 ## 0.3.1 (2026-12-20)
 
