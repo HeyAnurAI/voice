@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { systemVoice } from "./models/system-voice.ts";
 import { defaultEngine } from "./server.ts";
-import { savedSetup, saveSetup, setupLines } from "./setup-prompt.ts";
+import { hasModels, savedSetup, saveSetup, setupLines } from "./setup-prompt.ts";
 import { mb } from "../downloads.ts";
 import { setupBytes } from "./setups.ts";
 
@@ -36,7 +36,7 @@ describe("the setups", () => {
     const lines = setupLines(0, "/tmp/voice");
     // The sizes are this computer's: on Linux the system voice stands in for Phonon.
     expect(lines[2]).toMatch(
-      new RegExp(`^❯ Recommended\\s+${mb(setupBytes("recommended"))} {2}every model`),
+      new RegExp(`^❯ Recommended\\s+${mb(setupBytes("recommended"))} {2}every model;`),
     );
     expect(setupLines(2, "/tmp/voice")[4]).toMatch(/^❯ Lightest/);
   });
@@ -60,5 +60,37 @@ describe.runIf(process.platform === "darwin")("the computer's own voice on a Mac
     const wav = Buffer.from(pieces[0] ?? []);
     expect(wav.subarray(0, 4).toString()).toBe("RIFF");
     expect(wav.length).toBeGreaterThan(20_000);
+  });
+});
+
+describe("what a first run keeps and shows", () => {
+  it("keeps what was picked before when a part is chosen before voice is on", async () => {
+    const at = dir();
+    const first = defaultEngine({ dir: at, setup: "recommended" });
+    await first.choose("hearTurn", null);
+    // A new run, as after an upgrade: choosing one role doesn't undo the other's pick.
+    const again = defaultEngine({ dir: at, setup: "recommended" });
+    await again.choose("detect", "silero-vad");
+    expect((await again.models()).hearTurn.chosen).toBeNull();
+  });
+
+  it("never draws a line wider than the terminal", () => {
+    for (const line of setupLines(
+      0,
+      "/Users/someone/Library/Application Support/heyanurai-voice",
+      false,
+      60,
+    ))
+      expect(line.length).toBeLessThanOrEqual(60);
+  });
+
+  it("doesn't count a setup file alone as models already here", async () => {
+    const at = dir();
+    await saveSetup(at, "smaller");
+    expect(await hasModels(at)).toBe(false);
+  });
+
+  it("offers the system's own voice by name before it is ready", () => {
+    expect(systemVoice().voices?.[0]?.name).toBe("Default");
   });
 });

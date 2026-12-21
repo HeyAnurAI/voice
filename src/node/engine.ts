@@ -206,6 +206,8 @@ export class VoiceEngine {
    * part's files are fetched now if voice is on. Kept for the next run, per app.
    */
   async choose(role: Role, name: string | null): Promise<void> {
+    // On top of what was picked before: choosing before voice is on doesn't lose those.
+    if (!this.loaded) await this.loadChoices();
     const part = name === null ? null : (this.pool[role].find((p) => p.name === name) ?? null);
     if (name !== null && !part) throw new Error(`No part named ${name} for ${role}.`);
     if (part === null && !OPTIONAL.has(role)) throw new Error(`${role} can't be left empty.`);
@@ -264,7 +266,10 @@ export class VoiceEngine {
   }
 
   /** What this app chose last time, where those parts are still offered. */
+  private loaded = false;
+
   private async loadChoices(): Promise<void> {
+    this.loaded = true;
     const text = await readFile(this.chosenFile, "utf8").catch(() => null);
     if (!text) return;
     let names: Partial<Record<Role, string | null>>;
@@ -336,7 +341,8 @@ export class VoiceEngine {
     const downloads: Download[] = [];
     for (const [role, part] of roles) {
       const total = part?.bytes ?? 0;
-      if (!part || !total) continue;
+      // A part with nothing to fetch is shown only when it can't run here: it says why.
+      if (!part || (!total && !this.unavailable.has(role))) continue;
       const got = Math.min(total, this.got[role]?.got ?? 0);
       const error = this.failed[role];
       const state: Download["state"] =

@@ -16,6 +16,13 @@ before 1.0, a minor release may change the interface, and says how here.
   half-fetched files. Model sizes are their files' real sizes.
 - `Download.state` may be `"unavailable"`, and `Download.retrying` says whether a failed one is
   tried again. Code that builds an `EngineStatus` itself needs `downloads` and `dir`.
+- The first-run setup question: an upgrade with models and page picks keeps them, and isn't
+  asked; `--setup` given again wins over earlier picks; keys typed before the question shows
+  don't answer it; it keeps to an 80-column terminal; application-mode arrows, Esc and q work.
+  Where Phonon has no runner (Linux), the setups say the system voice speaks, and Lightest isn't
+  offered (it would be Smaller). The system voice offers "Default" at once, says a word in
+  `ready()` so one that can't speak fails there, gives up after 30 s, and reads UTF-8 on
+  Windows. Choosing a part before voice is on keeps what was picked before.
 
 ### Added
 
