@@ -16,18 +16,22 @@ talk over it. Nothing you say leaves your computer unless your agent sends it.
 ## Try it
 
 ```sh
-npm install @heyanurai/voice onnxruntime-node
+npm install @heyanurai/voice onnxruntime-node --ignore-scripts
 npx voice
 ```
 
-Open http://localhost:4400 and press Talk.
+The page opens in your browser; press Talk. Run `npx voice` in the folder you want the agent to
+work in. `--ignore-scripts` skips onnxruntime-node's install script, which only fetches GPU
+libraries on Linux that voice doesn't use, and the npm warning about it. To update:
+`npm install @heyanurai/voice@latest`; `npx voice` says when there's a newer version.
 
 - **Who answers:** Claude Code, Codex and Gemini when they're installed, each with its model and
   effort (Claude Code starts on Haiku at low effort, about two seconds a reply), and Echo, which
   says back what it heard. `--agent "<command>"` adds any other: each line goes to its stdin, and
   what it prints is said as it comes (`ollama run llama3`, your own script).
 - **What hears and speaks:** pick the models and the voice on the page. The first run fetches
-  them (about 800 MB) and shows how far along it is.
+  them (about 820 MB with every model; a smaller setup is offered the first time) and shows how
+  far along it is.
 - **What you see:** the conversation with each reply's latency, a metrics tab, and every event.
 - **Where it runs:** agents run as their own command-line tools in the folder you start `voice`
   in, with whatever they're set up with there (Claude Code's hooks, MCP servers and skills too).
