@@ -5,6 +5,8 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+## 1.3.1 (2026-12-21)
+
 ### Fixed
 
 - A question about something the reply said ("what's in the scope?") stops the reply. Words
