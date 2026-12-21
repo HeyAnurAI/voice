@@ -5,12 +5,20 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Changed
+
+- Codex and Gemini keep the conversation, as Claude Code does: each line goes on in it, so a
+  follow-up is understood. Codex's and Gemini's replies are read from their JSON events.
+
 ### Fixed
 
 - `npx voice` starts on the next free port (up to 4409) when 4400 is taken, instead of
   stopping; with `--port` it says that port is in use.
 - `npx voice` says when it's started in a folder iCloud Drive syncs (iCloud itself, or Desktop
   and Documents kept in iCloud), where agents can fail to save their files and replies don't come.
+- Every agent goes on in the conversation its tool says it kept, not only the one it was
+  given, and begins a new one when that's gone (an iCloud folder can lose it) rather than
+  failing with "No conversation found".
 
 ## 1.0.0 (2026-12-21)
 
