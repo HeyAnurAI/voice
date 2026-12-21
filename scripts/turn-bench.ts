@@ -285,7 +285,7 @@ const methods: Method[] = [
     hearsFirst: true,
   },
   {
-    name: "Smart Turn, asked at once, hearing with it",
+    name: "Smart Turn asked at 80 ms, hearing with it",
     askMs: ASK_MS,
     holdBelow: 0.1,
     hearsFirst: true,
