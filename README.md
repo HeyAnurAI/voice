@@ -331,6 +331,32 @@ tools; give it a built one with `appleSpeech({ program })`. The ONNX models take
 `{ runtime }`, another ONNX runtime's name or path. `firstOf([appleSpeech(), moonshine()])`
 hears with the first that gets ready here, and never fetches the others.
 
+### Services, with your key
+
+Hearing and speaking can also be done by a service, with your own key. What is heard or said
+then goes to it, so these are never chosen for you: set a key and they're offered beside the
+local models, on the page and in `choices`. They use plain HTTP, with no SDK to install.
+
+| Part                 | Service                       | Key                  |
+| -------------------- | ----------------------------- | -------------------- |
+| `deepgramHearing()`  | Deepgram Nova-3               | `DEEPGRAM_API_KEY`   |
+| `openaiHearing()`    | OpenAI GPT-4o mini Transcribe | `OPENAI_API_KEY`     |
+| `elevenLabsSpeech()` | ElevenLabs Flash v2.5         | `ELEVENLABS_API_KEY` |
+| `openaiSpeech()`     | OpenAI GPT-4o mini TTS        | `OPENAI_API_KEY`     |
+
+Each takes `{ apiKey, model }`. A hearing service suits `hearTurn`, the turn that is acted
+on: as `hear` it is asked again and again while you talk, for the captions. ElevenLabs offers
+your account's voices. A key it refuses shows on the page, and the local part is used until it's
+fixed. `node scripts/cloud-check.mjs` tries each one whose key is set, timed.
+
+```ts
+const engine = new VoiceEngine({
+  hear: moonshine(),
+  hearTurn: deepgramHearing(),
+  speak: elevenLabsSpeech({ model: "eleven_turbo_v2_5" }),
+});
+```
+
 ## Testing a voice flow
 
 `@heyanurai/voice/testing` plays recorded speech into a real `Conversation`, in real time,
