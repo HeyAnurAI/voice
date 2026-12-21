@@ -5,6 +5,14 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Fixed
+
+- A run's log, which holds what was said, can be read only by the person who ran it. In a
+  temporary folder shared with others, as on Linux, they could read it too.
+- A reply, name or test line with a very long run of one character no longer holds up the
+  conversation: each is read once.
+- A conversation's id from an agent's tool is put in a command only when it is a plain name.
+
 ## 1.3.1 (2026-12-21)
 
 ### Fixed

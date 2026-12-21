@@ -175,3 +175,28 @@ describe("the mic's level on the meter", () => {
     expect(levelShown(0, 0.06)).toBe(0);
   });
 });
+
+describe("text made to be slow to read", () => {
+  it.each([
+    ["links never closed", () => spokenText("[a".repeat(100_000))],
+    ["links with no address", () => spokenText("[a](".repeat(50_000))],
+    [
+      "a name with marks in it",
+      () => namesFixed(`waitlistemal${"!".repeat(200_000)}b`, ["Waitlist email"]),
+    ],
+    ["a closing word of spaces", () => closing(`${" ".repeat(200_000)}x`)],
+  ])("%s: read at once", (_, read) => {
+    const from = Date.now();
+    read();
+    expect(Date.now() - from).toBeLessThan(1000);
+  });
+
+  it("still says a link's words, and keeps a fixed name's closing marks", () => {
+    expect(spokenText("See [the plan](https://a.b/c) and [1], [x](y).")).toBe(
+      "See the plan and [1], x.",
+    );
+    expect(namesFixed("open the weightless d-mail?!", ["Waitlist email"])).toBe(
+      "open the Waitlist email?!",
+    );
+  });
+});

@@ -1,4 +1,12 @@
-import { mkdtempSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -21,5 +29,14 @@ describe("a run's log", () => {
       .map((l) => JSON.parse(l) as Record<string, unknown>);
     expect(first).toMatchObject({ what: "asked", line: "hello" });
     expect(readdirSync(dir)).toEqual([path.basename(log.file)]);
+  });
+
+  it.skipIf(process.platform === "win32")("can be read only by the person who ran it", async () => {
+    const dir = path.join(mkdtempSync(path.join(tmpdir(), "voice-log-")), "logs");
+    const log = await runLog(dir);
+    log.write("asked", { line: "hello" });
+    await expect.poll(() => existsSync(log.file)).toBe(true);
+    expect(statSync(log.file).mode & 0o777).toBe(0o600);
+    expect(statSync(dir).mode & 0o777).toBe(0o700);
   });
 });
