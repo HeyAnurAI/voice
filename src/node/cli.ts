@@ -164,7 +164,9 @@ if (later)
 const opening = !!process.stdout.isTTY && !values["no-open"] && !process.env.CI;
 process.stdout.write(
   `\n  ${look.bold("Talk at")}  ${look.link(server.url)}${opening ? look.dim("  (opening in your browser)") : ""}\n` +
-    `  ${look.dim(`Agents: ${agents.map((a) => a.label).join(", ")}. Pick one on the page.`)}\n\n`,
+    `  ${look.dim(`Agents: ${agents.map((a) => a.label).join(", ")}. Pick one on the page.`)}\n` +
+    (server.log ? `  ${look.dim(`Log: ${server.log}`)}\n` : "") +
+    "\n",
 );
 if (opening) openBrowser(server.url);
 

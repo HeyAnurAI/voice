@@ -5,6 +5,22 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Fixed
+
+- The talk console's model pickers close when clicked away from: they were rebuilt every
+  second, even while open. A model getting ready says "loading", not "not ready", which now
+  means it failed (and says why).
+
+### Added
+
+- A log of each run: `serve()` writes the page's events and each line asked of the agent, with
+  how long it took and how it ended (done, empty, error, stopped), as JSON lines in the
+  system's temporary folder (`heyanurai-voice/logs`), and removes logs over a week old.
+  `npx voice` prints where; `serve({ log: false })` keeps none. Transcripts are in it, and it
+  never leaves the computer.
+- A `dropped` event: a turn let go of without asking the agent, because its hearing found no
+  words or only an "um", with what the captions and the hearing heard. The console shows it.
+
 ### Added
 
 - `npx voice` opens the talk page in the browser (`--no-open` not to), shows its address on a

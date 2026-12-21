@@ -73,8 +73,27 @@ const conversation = new Conversation({
       renderMetrics();
     }
     logEvent(e);
+    toRunLog(e);
   },
 });
+
+// Each event goes to the server's log of this run too, a second's worth at a time: a turn that
+// went wrong can be looked at afterwards.
+let unsent: ConversationEvent[] = [];
+function toRunLog(e: ConversationEvent): void {
+  unsent.push(e);
+  if (unsent.length > 1) return;
+  setTimeout(() => {
+    const events = unsent;
+    unsent = [];
+    void fetch("/log", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ events }),
+      keepalive: true,
+    }).catch(() => undefined);
+  }, 1000);
+}
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 /** An element with these properties and children. */
@@ -288,7 +307,9 @@ function logEvent(e: ConversationEvent): void {
           ? e.message
           : e.kind === "words"
             ? `first words after ${secs(e.ms)}`
-            : "";
+            : e.kind === "dropped"
+              ? `"${e.caption || e.heard}": ${e.why === "no words" ? "no words heard in the turn" : "not a message"}, so not asked`
+              : "";
   const events = $("events");
   events.querySelector(".quiet")?.remove();
   events.append(el("div", {}, el("span", {}, stamp), el("em", {}, e.kind), what));
@@ -391,11 +412,17 @@ const NONE: Partial<Record<Role, string>> = {
   hearTurn: "Same as hearing · nothing to download",
   detect: "Loudness only · nothing to download",
 };
+/** What each picker last showed: one is rebuilt only when that changes. */
+const shownModels = new Map<Role, string>();
+
 function renderModels(models: Models, now: EngineStatus | null): void {
   for (const role of ROLES) {
     const r: RoleModels = models[role];
     const select = $<HTMLSelectElement>(`model-${role}`);
-    const options = r.options.map((o) => {
+    // Not while it is open or in use: options replaced under an open list leave it stuck open.
+    if (document.activeElement === select) continue;
+    const failed = now?.errors[role];
+    const rows = r.options.map((o) => {
       const chosen = o.name === r.chosen;
       const where =
         chosen && r.state === "getting"
@@ -403,15 +430,27 @@ function renderModels(models: Models, now: EngineStatus | null): void {
           : o.here === false
             ? "download"
             : chosen && r.state === "none"
-              ? "not ready"
+              ? // Loading until it fails: only a failure is "not ready", and says why.
+                failed
+                ? "not ready"
+                : "loading"
               : "here";
       const text = [o.label, mb(o.bytes), where].filter(Boolean).join(" · ");
-      const title = [o.about, o.licence && `Licence: ${o.licence}`].filter(Boolean).join(". ");
-      return el("option", { value: o.name, selected: chosen, title }, text);
+      const title = [
+        chosen && r.state === "none" && failed,
+        o.about,
+        o.licence && `Licence: ${o.licence}`,
+      ]
+        .filter(Boolean)
+        .join(". ");
+      return { value: o.name, selected: chosen, title, text };
     });
     if (r.optional)
-      options.push(el("option", { value: "", selected: r.chosen === null }, NONE[role] ?? "None"));
-    select.replaceChildren(...options);
+      rows.push({ value: "", selected: r.chosen === null, title: "", text: NONE[role] ?? "None" });
+    const shown = JSON.stringify(rows);
+    if (shownModels.get(role) === shown) continue;
+    shownModels.set(role, shown);
+    select.replaceChildren(...rows.map(({ text, ...props }) => el("option", props, text)));
   }
   const chosen = ROLES.map((role) =>
     models[role].options.find((o) => o.name === models[role].chosen),
