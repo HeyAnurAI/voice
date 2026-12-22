@@ -19,6 +19,7 @@ every option.
 - [Push to talk, typing and mute](#push-to-talk-typing-and-mute)
 - [Choosing models, voices and devices](#choosing-models-voices-and-devices)
 - [Your own hearing or speaking part](#your-own-hearing-or-speaking-part)
+- [A conversation on a server: `StreamAudio`](#a-conversation-on-a-server-streamaudio)
 - [Download progress and errors](#download-progress-and-errors)
 - [Shutting down](#shutting-down)
 - [Troubleshooting](#troubleshooting)
@@ -505,6 +506,46 @@ const engine = new VoiceEngine({ hear: moonshine(), speak: myTts });
 
 A `HearingPart` is the same with `hear: (pcm, context) => Promise<string>`, `pcm` being 16 kHz
 mono `Float32Array`; give `bytes` and `has()` when it fetches files, so progress shows.
+
+## A conversation on a server: `StreamAudio`
+
+A `Conversation` runs in Node too, on sound from anywhere: a socket, a device, a file. Give
+`receive` the person's sound as it comes, all of it, the quiet too; `send` is given what is said,
+in real time. Both are 16-bit PCM at 16 kHz, one channel.
+
+```ts
+import { Conversation } from "@heyanurai/voice";
+import { defaultEngine, localEngine, StreamAudio } from "@heyanurai/voice/node";
+import type { WebSocket } from "ws";
+
+export async function talk(socket: WebSocket) {
+  const engine = defaultEngine();
+  await engine.setOn(true); // the models are fetched the first time
+
+  const audio = new StreamAudio({
+    send: (pcm) => socket.send(Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength)),
+    // Talked over: the other end drops what it was sent and hasn't played yet.
+    cut: () => socket.send("cut"),
+  });
+  const conversation = new Conversation({
+    engine: localEngine(engine),
+    agent: (line) => `You said ${line}`,
+    audio,
+  });
+  socket.on("message", (data: Buffer) =>
+    audio.receive(new Int16Array(new Uint8Array(data).buffer)),
+  );
+  socket.on("close", () => {
+    conversation.stop();
+    void engine.close();
+  });
+  await conversation.start();
+}
+```
+
+What comes in should have no echo of what goes out: a page's microphone has it taken out by the
+browser, and here nothing does. An engine keeps one microphone's sound, so for now each
+conversation needs an engine of its own, with its own copy of the models in memory.
 
 ## Download progress and errors
 

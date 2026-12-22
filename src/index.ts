@@ -4,6 +4,7 @@
  * (`remoteEngine`, `remoteAgent`). The models run in Node: `@heyanurai/voice/node`.
  */
 export { Conversation, audioDevices } from "./conversation.ts";
+export type { Clip, ConversationAudio, Playing } from "./conversation-audio.ts";
 export type {
   Agent,
   Answer,

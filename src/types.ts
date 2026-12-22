@@ -3,6 +3,7 @@
  * agent that answers (`Agent`), its options, its state and its events. Types only; the
  * conversation itself is conversation.ts.
  */
+import type { ConversationAudio } from "./conversation-audio.ts";
 import type { LocalCommand } from "./local.ts";
 import type { TurnNumbers } from "./timing.ts";
 
@@ -223,4 +224,9 @@ export type ConversationOptions = {
    * scripts. Left out, it is made in the page (a blob URL).
    */
   tapUrl?: string | URL;
+  /**
+   * Where its sound comes from and goes to; the page's microphone and speakers when left out.
+   * `StreamAudio` (@heyanurai/voice/node) runs a conversation on a server.
+   */
+  audio?: ConversationAudio;
 };
