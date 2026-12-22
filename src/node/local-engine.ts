@@ -3,13 +3,15 @@ import type { VoiceEngine } from "./engine.ts";
 
 /**
  * A `VoiceEngine` as a conversation in this process takes it: no calls to carry, unlike a page's
- * (`engineCalls`). One conversation at a time: the engine keeps one microphone's sound.
+ * (`engineCalls`). One for each conversation: each has a microphone of its own, and they share
+ * the engine's models.
  */
 export function localEngine(engine: VoiceEngine): Engine {
+  const microphone = engine.microphone();
   return {
     hear: (pcm, { turn }) => engine.hear(floats(pcm), { turn: turn === true }),
-    listen: (pcm, { fresh }) => engine.listen(floats(pcm), { fresh: fresh === true }),
-    finished: ({ ms }) => engine.finished({ ms }),
+    listen: (pcm, { fresh }) => microphone.listen(floats(pcm), { fresh: fresh === true }),
+    finished: ({ ms }) => microphone.finished({ ms }),
     speak: async (text, { voice }) => {
       const pieces: Uint8Array[] = [];
       const ok = await engine.speak(text, { piece: (wav) => pieces.push(wav), voice });

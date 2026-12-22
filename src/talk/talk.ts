@@ -40,8 +40,11 @@ const post = async (to: string, body: unknown): Promise<unknown> => {
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 };
-const engine = remoteEngine(((name: string, args: unknown) =>
-  post(`/engine/${name}`, args)) as EngineCall);
+const engine = remoteEngine(
+  ((name: string, args: unknown) => post(`/engine/${name}`, args)) as EngineCall,
+  // Its own among the tabs open on this server. Not randomUUID: a page over plain http has none.
+  { microphone: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` },
+);
 
 /** What is kept between visits, on this browser. */
 const kept = {

@@ -10,8 +10,11 @@ export type EngineCall = <K extends keyof EngineWire>(
 /** What goes over the wire, whatever carries it: sound as base64 16-bit PCM at 16 kHz. */
 export type EngineWire = {
   hear: { args: { pcm: string; turn?: boolean }; answer: { text: string } };
-  listen: { args: { pcm: string; fresh?: boolean }; answer: { sure: number[] | null } };
-  finished: { args: { ms: number }; answer: { sure: number | null } };
+  listen: {
+    args: { pcm: string; fresh?: boolean; microphone?: string };
+    answer: { sure: number[] | null };
+  };
+  finished: { args: { ms: number; microphone?: string }; answer: { sure: number | null } };
   speak: { args: { text: string; voice?: string }; answer: { wav: string | null } };
   status: { args: Record<string, never>; answer: EngineStatus };
   models: { args: Record<string, never>; answer: Models | null };
@@ -31,11 +34,21 @@ export type RemoteEngine = Engine & {
   voices: () => Promise<readonly VoiceInfo[]>;
 };
 
+export type RemoteEngineOptions = {
+  /**
+   * This page's name for its microphone, its own among the pages one engine answers
+   * (`crypto.randomUUID()`), so their sound isn't mixed. It goes with each `listen` and
+   * `finished`. Left out, the engine has one microphone, as an app with one window needs.
+   */
+  microphone?: string;
+};
+
 /**
  * An engine that runs elsewhere (another process, a server), reached by `call`: a page
  * gives each call to whatever carries it, as Electron's IPC, a socket or a pipe.
  */
-export function remoteEngine(call: EngineCall): RemoteEngine {
+export function remoteEngine(call: EngineCall, options: RemoteEngineOptions = {}): RemoteEngine {
+  const mic = options.microphone ? { microphone: options.microphone } : {};
   return {
     status: () => call("status", {}),
     models: () => call("models", {}),
@@ -44,8 +57,9 @@ export function remoteEngine(call: EngineCall): RemoteEngine {
     hear: async (pcm, { turn }) =>
       (await call("hear", { pcm: base64Of(pcm), ...(turn ? { turn: true } : {}) })).text,
     listen: async (pcm, { fresh }) =>
-      (await call("listen", { pcm: base64Of(pcm), ...(fresh ? { fresh: true } : {}) })).sure,
-    finished: async ({ ms }) => (await call("finished", { ms })).sure,
+      (await call("listen", { pcm: base64Of(pcm), ...(fresh ? { fresh: true } : {}), ...mic }))
+        .sure,
+    finished: async ({ ms }) => (await call("finished", { ms, ...mic })).sure,
     speak: async (text, { voice }) => {
       const { wav } = await call("speak", { text, ...(voice ? { voice } : {}) });
       return wav ? bytesOf(wav).buffer : null;
