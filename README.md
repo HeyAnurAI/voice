@@ -78,7 +78,8 @@ Then ask it to add voice to your app, or run `/add-voice:add-voice`.
 ## Requirements
 
 - Node 22 or newer.
-- macOS or Windows. On Linux it hears but can't speak yet: Phonon has no Linux runner.
+- macOS, Windows, or Linux with glibc 2.35 or newer (Ubuntu 22.04, Debian 12), on x64 (with AVX2) or
+  ARM64. On an older Linux, eSpeak NG speaks instead: `apt install espeak-ng`.
 - About 800 MB of disk for the models, fetched on first use from their makers.
 - Apple speech, optional: macOS 26 and Xcode's command line tools (it builds a small helper once).
 

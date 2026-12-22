@@ -2,6 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { whyNoPhononHere } from "./models/phonon.ts";
 import { systemVoice } from "./models/system-voice.ts";
 import { defaultEngine } from "./server.ts";
 import { hasModels, savedSetup, saveSetup, setupLines } from "./setup-prompt.ts";
@@ -20,7 +21,7 @@ describe("the setups", () => {
         offered: models.hearTurn.options.map((o) => o.name),
       };
     };
-    const phonon = process.platform === "linux" ? "system-voice" : "phonon-31m-en";
+    const phonon = whyNoPhononHere() ? "system-voice" : "phonon-31m-en";
     expect(await chosen("recommended")).toMatchObject({
       hearTurn: "parakeet-tdt-0.6b-v3",
       speak: phonon,
@@ -34,11 +35,11 @@ describe("the setups", () => {
     expect(setupBytes("recommended")).toBeGreaterThan(setupBytes("smaller"));
     expect(setupBytes("smaller")).toBeGreaterThanOrEqual(setupBytes("lightest"));
     const lines = setupLines(0, "/tmp/voice");
-    // The sizes are this computer's: on Linux the system voice stands in for Phonon.
+    // The sizes are this computer's: where Phonon can't run, the system voice stands in for it.
     expect(lines[2]).toMatch(
       new RegExp(`^❯ Recommended\\s+${mb(setupBytes("recommended"))} {2}every model;`),
     );
-    // Lightest is offered only where it differs from Smaller: not where Phonon has no runner.
+    // Lightest is offered only where it differs from Smaller: not where Phonon can't run.
     const lightest = SETUPS.find((s) => s.setup === "lightest");
     if (lightest?.offered) expect(setupLines(2, "/tmp/voice")[4]).toMatch(/^❯ Lightest/);
     else expect(setupLines(0, "/tmp/voice").join("\n")).not.toContain("Lightest");
