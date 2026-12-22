@@ -9,7 +9,7 @@
     {
       "name": "add-voice",
       "source": "./plugins/add-voice",
-      "description": "Add voice conversations to your TypeScript app with @heyanurai/voice: speech models run locally, your LLM or agent answers.",
+      "description": "Add voice conversations to your TypeScript app with @heyanurai/voice: speech on local models or your own Deepgram, OpenAI, ElevenLabs or Cartesia key, and your LLM or agent answers.",
       "category": "development"
     }
   ]

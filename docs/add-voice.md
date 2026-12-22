@@ -6,8 +6,9 @@ this is the shortest correct path. [Recipes](recipes.md) has whole examples for 
 ## What it does
 
 A person talks; it hears them, knows when they've finished, asks your agent, says the reply as
-it streams, and stops when they talk over it. The speech models run on the user's computer (in
-Node); a page holds the conversation. You write one thing: the agent, a function from a line
+it streams, and stops when they talk over it. The speech models run in Node, on local models by
+default or [a service with your key](#hearing-and-speaking-by-a-service); a page holds the
+conversation. You write one thing: the agent, a function from a line
 to a reply.
 
 - Page side, `@heyanurai/voice`: `Conversation` (the turn-taking loop), `remoteEngine`,
