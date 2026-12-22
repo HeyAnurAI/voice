@@ -27,7 +27,9 @@ const words = (s) =>
 const rows = [];
 const { hear, speak } = cloudChoices();
 if (!hear.length && !speak.length)
-  console.log("No keys set: DEEPGRAM_API_KEY, OPENAI_API_KEY, ELEVENLABS_API_KEY.");
+  console.log(
+    "No keys set: DEEPGRAM_API_KEY, OPENAI_API_KEY, ELEVENLABS_API_KEY, CARTESIA_API_KEY.",
+  );
 
 for (const part of hear) {
   const t0 = performance.now();
