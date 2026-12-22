@@ -9,7 +9,7 @@
  * words of its own.
  */
 import { localCommand } from "./local.ts";
-import { FILLERS, faster, fillerShown, fillerSpeed, nextFiller } from "./fillers.ts";
+import { FILLERS, fillerShown, fillerSpeed, nextFiller } from "./fillers.ts";
 import { TurnTiming } from "./timing.ts";
 import {
   closing,
@@ -36,6 +36,8 @@ import type {
   SpeakOptions,
 } from "./types.ts";
 import { FRAME, RATE } from "./audio.ts";
+import type { Clip, ConversationAudio, Playing } from "./conversation-audio.ts";
+import { PageAudio } from "./page-audio.ts";
 
 /**
  * The page's microphones and speakers. Their names are blank until the page may use the
@@ -51,8 +53,6 @@ export async function audioDevices(): Promise<{
   return { microphones: of("audioinput"), speakers: of("audiooutput") };
 }
 
-/** How long to wait for the recording to hand over what it holds, before hearing it without. */
-const FLUSH_MS = 150;
 /** How long the room has been quiet before word of a run is said. */
 const NEWS_QUIET_MS = 1500;
 /** How long with nothing said before the microphone is switched off. */
@@ -62,10 +62,6 @@ const IDLE_OFF_MS = 300_000;
  * room, and each word's time guessed from how far into its sentence it is.
  */
 const ECHO_SLACK_MS = 1500;
-/** The voice while the person may be talking over it, of its full loudness. */
-const DUCKED = 0.3;
-/** How loud a chime is: under the voice, never startling. */
-const CHIME = 0.045;
 /** How long after a reply is talked over its rest is still said, if nothing real followed. */
 const RESUME_MS = 8000;
 
@@ -82,15 +78,10 @@ export class Conversation {
     messages: [],
   };
   private readonly tells = new Set<() => void>();
-  private stream: MediaStream | null = null;
-  private source: MediaStreamAudioSourceNode | null = null;
+  /** The microphone and the speakers, or whatever stands for them. */
+  private readonly audio: ConversationAudio;
   /** When the person last said something, or the microphone was opened: quiet since then closes it. */
   private idleAt = 0;
-  private ctx: AudioContext | null = null;
-  private decodeCtx: AudioContext | null = null;
-  private analyser: AnalyserNode | null = null;
-  private recorder: MediaRecorder | null = null;
-  private chunks: Blob[] = [];
   private tick: ReturnType<typeof setInterval> | null = null;
 
   /** Whose turn it is to speak: when theirs has begun and is over, and when they talk over a reply. */
@@ -108,11 +99,11 @@ export class Conversation {
   private replyRest = "";
   private replyDone = true;
   private queue: string[] = [];
-  private playing: AudioBufferSourceNode | null = null;
+  private playing: Playing | null = null;
   /** The working word being said, apart from any reply. */
-  private aside: AudioBufferSourceNode | null = null;
+  private aside: Playing | null = null;
   /** The fillers' sounds (voice-fillers.ts), made as the session starts; null until one is. */
-  private fillerSounds: (AudioBuffer | null)[] = [];
+  private fillerSounds: (Clip | null)[] = [];
   /** This turn's filler, and the one said last, which isn't said again straight after. */
   private filler = 0;
   private lastFiller: number | null = null;
@@ -122,17 +113,12 @@ export class Conversation {
   private workingTimer: ReturnType<typeof setTimeout> | null = null;
   /** Word of runs that ended, waiting to be said: never over the person or a reply. */
   private news: string[] = [];
-  /** What Anur's voice goes through: turned down while the person may be talking over it. */
-  private out: GainNode | null = null;
   /** The reply last said, for "say that again". */
   private lastSaid = "";
   /** What was left of a reply when it was talked over: said after all if nothing real followed. */
   private cut: { rest: string[]; at: number } | null = null;
 
-  /** The microphone's sound on its way to the voice detector, and what is waiting to go. */
-  private tap: AudioWorkletNode | null = null;
-  private tapSource: MediaStreamAudioSourceNode | null = null;
-  private tapReady: Promise<void> | null = null;
+  /** The microphone's sound waiting to go to the voice detector. */
   private waiting: { sound: Float32Array; at: number }[] = [];
   private asking = false;
   private fresh = true;
@@ -140,7 +126,7 @@ export class Conversation {
   /** Something is being typed in the bar. */
   private typing = false;
   /** Sentences' sounds, being made or made, until each is said. */
-  private readonly sounds = new Map<string, Promise<AudioBuffer | null>>();
+  private readonly sounds = new Map<string, Promise<Clip | null>>();
   /** Words of this reply were said before a step of it ran. */
   private saidAhead = false;
   /** Where this turn's time went: one line in the console when its answer starts. */
@@ -160,8 +146,6 @@ export class Conversation {
   /** The agent's message being said, by id; null between replies. */
   private agentMsg: number | null = null;
   private nextMsg = 1;
-  /** The agent's voice, for its meter. */
-  private agentMeter: AnalyserNode | null = null;
   private agentLevel = 0;
   private readonly agentMeters = new Set<(level: number) => void>();
 
@@ -171,6 +155,7 @@ export class Conversation {
       globalThis.crypto?.randomUUID?.() ??
       `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
     this.fillers = o.fillers === false ? [] : (o.fillers ?? FILLERS);
+    this.audio = o.audio ?? new PageAudio({ tapUrl: o.tapUrl });
     this.mic = o.microphone;
     this.sink = o.speaker;
     this.voice = o.voice;
@@ -304,13 +289,7 @@ export class Conversation {
   /** Speak through this speaker, by `AudioDevice.id` (none for the page's own), where the browser can. */
   async setSpeaker(id: string | undefined): Promise<void> {
     this.sink = id;
-    await this.applySink();
-  }
-
-  private async applySink(): Promise<void> {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- it adds setSinkId, which the DOM types lack
-    const ctx = this.ctx as (AudioContext & { setSinkId?: (id: string) => Promise<void> }) | null;
-    await ctx?.setSinkId?.(this.sink ?? "").catch(() => undefined);
+    await this.audio.setSpeaker?.(id);
   }
 
   /** What is said while an answer takes a moment; false for none. */
@@ -342,17 +321,8 @@ export class Conversation {
 
   private async begin(): Promise<void> {
     const run = ++this.run;
-    this.ctx = new AudioContext();
-    this.decodeCtx = new AudioContext({ sampleRate: RATE });
-    this.analyser = this.ctx.createAnalyser();
-    this.analyser.fftSize = 1024;
-    this.out = this.ctx.createGain();
-    this.out.connect(this.ctx.destination);
-    this.agentMeter = this.ctx.createAnalyser();
-    this.agentMeter.fftSize = 1024;
-    this.out.connect(this.agentMeter);
     try {
-      await this.applySink();
+      await this.audio.open({ speaker: this.sink });
       await this.openMic();
     } catch (e) {
       // No microphone (refused, or none there): nothing of this start is left running.
@@ -387,56 +357,23 @@ export class Conversation {
     return this.opening;
   }
 
-  private micEpoch = 0;
-
   private async openMicNow(): Promise<void> {
-    const run = this.run;
-    const epoch = this.micEpoch;
-    const stream = await navigator.mediaDevices.getUserMedia({
-      // The microphone doesn't turn itself up in the quiet: that made a silence sound like speech.
-      audio: {
-        channelCount: 1,
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: false,
-        ...(this.mic ? { deviceId: { exact: this.mic } } : {}),
-      },
+    const opened = await this.audio.openMic({
+      microphone: this.mic,
+      // Without the detector, loudness decides.
+      frame: this.o.engine.listen
+        ? (sound) => {
+            this.waiting.push({ sound, at: performance.now() });
+            if (this.waiting.length >= 3) void this.askVoice();
+          }
+        : undefined,
     });
-    // Stopped, or the microphone closed, while it was asked for: it is let go of at once.
-    if (run !== this.run || epoch !== this.micEpoch || !this.ctx || !this.analyser) {
-      for (const t of stream.getTracks()) t.stop();
-      return;
-    }
-    if (this.stream) for (const t of this.stream.getTracks()) t.stop();
-    this.stream = stream;
-    this.source = this.ctx.createMediaStreamSource(this.stream);
-    this.source.connect(this.analyser);
+    // Stopped, or the microphone closed, while it was asked for.
+    if (!opened) return;
+    this.fresh = true;
+    this.waiting = [];
     this.idleAt = performance.now();
     this.record();
-    void this.openTap();
-  }
-
-  /** The open microphone given to the voice detector as it comes. Without it, loudness decides. */
-  private async openTap(): Promise<void> {
-    const ctx = this.decodeCtx;
-    const stream = this.stream;
-    if (!ctx || !stream || !this.o.engine.listen) return;
-    try {
-      this.tapReady ??= ctx.audioWorklet.addModule(String(this.o.tapUrl ?? tapBlob()));
-      await this.tapReady;
-      if (this.stream !== stream) return;
-      this.tapSource = ctx.createMediaStreamSource(stream);
-      this.tap = new AudioWorkletNode(ctx, "voice-tap", { numberOfOutputs: 0 });
-      this.fresh = true;
-      this.waiting = [];
-      this.tap.port.onmessage = (e: MessageEvent<Float32Array>) => {
-        this.waiting.push({ sound: e.data, at: performance.now() });
-        if (this.waiting.length >= 3) void this.askVoice();
-      };
-      this.tapSource.connect(this.tap);
-    } catch {
-      this.tapReady = null;
-    }
   }
 
   private async askVoice(): Promise<void> {
@@ -462,17 +399,8 @@ export class Conversation {
 
   /** The microphone let go of, so nothing is heard and the system shows it is off. */
   private closeMic(): void {
-    // A microphone still being opened finds it closed, and lets go of what it got.
-    this.micEpoch += 1;
-    if (this.recorder && this.recorder.state !== "inactive") this.recorder.stop();
-    for (const t of this.stream?.getTracks() ?? []) t.stop();
-    this.source?.disconnect();
-    this.tapSource?.disconnect();
-    if (this.tap) this.tap.port.onmessage = null;
-    this.tap = this.tapSource = null;
+    this.audio.closeMic();
     this.waiting = [];
-    this.stream = this.source = this.recorder = null;
-    this.chunks = [];
     this.turns.closed();
     this.early = null;
   }
@@ -515,10 +443,7 @@ export class Conversation {
     if (this.tick) clearInterval(this.tick);
     if (this.workingTimer) clearTimeout(this.workingTimer);
     this.closeMic();
-    void this.ctx?.close();
-    void this.decodeCtx?.close();
-    this.ctx = this.decodeCtx = this.analyser = this.out = this.agentMeter = null;
-    this.tapReady = null;
+    this.audio.close();
     this.cut = null;
     this.tick = null;
     this.event({ kind: "idle", at: Date.now() });
@@ -544,62 +469,28 @@ export class Conversation {
 
   /** A fresh recording on the open microphone: what is heard from here is the next turn. */
   private record(): void {
-    if (!this.stream) return;
-    if (this.recorder && this.recorder.state !== "inactive") this.recorder.stop();
-    const chunks: Blob[] = [];
-    const recorder = new MediaRecorder(this.stream);
-    recorder.ondataavailable = (e) => {
-      if (e.data.size) chunks.push(e.data);
-    };
-    recorder.start(200);
-    this.recorder = recorder;
-    this.chunks = chunks;
+    if (!this.audio.record()) return;
     this.keepFrom = 0;
     this.turns.recording(performance.now());
   }
 
-  /**
-   * The recording to now. It hands its sound over every 200 ms: heard just after the voice stops,
-   * the last of it may not be handed over yet, and a word cut short is heard as another, or as
-   * nothing ("about the" as "about it"; 2026-12-21). Asked for, it comes in a few ms.
-   */
-  private flushed(recorder: MediaRecorder): Promise<void> {
-    if (recorder.state !== "recording") return Promise.resolve();
-    return new Promise((resolve) => {
-      const done = () => {
-        recorder.removeEventListener("dataavailable", done);
-        clearTimeout(timer);
-        resolve();
-      };
-      const timer = setTimeout(done, FLUSH_MS);
-      recorder.addEventListener("dataavailable", done);
-      recorder.requestData();
-    });
-  }
-
   /** What the recording holds so far, as words. */
   private async hear(turn = false, /** Only the last seconds of it. */ tail = 0): Promise<string> {
-    const recorder = this.recorder;
-    if (!recorder || !this.decodeCtx) return "";
-    await this.flushed(recorder);
-    if (recorder !== this.recorder || !this.chunks.length) return "";
     try {
-      const sound = await this.decodeCtx.decodeAudioData(
-        await new Blob(this.chunks, { type: recorder.mimeType }).arrayBuffer(),
-      );
-      const all = sound.getChannelData(0);
+      const all = await this.audio.recorded();
+      if (!all) return "";
       // Counted back from the recording's end: a stream an app made records nothing while
       // nothing plays into it, so its recording is shorter than the time that passed.
       const back =
         this.keepFrom > this.turns.recordingSince
-          ? Math.round(((performance.now() - this.keepFrom) / 1000) * sound.sampleRate)
+          ? Math.round(((performance.now() - this.keepFrom) / 1000) * RATE)
           : all.length;
-      const f = all.subarray(Math.max(0, all.length - (tail ? tail * sound.sampleRate : back)));
+      const f = all.subarray(Math.max(0, all.length - (tail ? tail * RATE : back)));
       const from = performance.now();
       const heard = (await this.o.engine.hear(pcm16(f), { turn })).trim();
       if (turn) {
         const ms = Math.round(performance.now() - from);
-        const audioMs = Math.round((f.length / sound.sampleRate) * 1000);
+        const audioMs = Math.round((f.length / RATE) * 1000);
         console.info(
           `[voice] ${(audioMs / 1000).toFixed(1)}s of sound heard in ${(ms / 1000).toFixed(1)}s`,
         );
@@ -613,21 +504,12 @@ export class Conversation {
     }
   }
 
-  private level(a: AnalyserNode | null = this.analyser): number {
-    if (!a) return 0;
-    const buf = new Float32Array(a.fftSize);
-    a.getFloatTimeDomainData(buf);
-    let sum = 0;
-    for (const x of buf) sum += x * x;
-    return Math.sqrt(sum / buf.length);
-  }
-
   private onTick(): void {
-    const level = this.level();
+    const level = this.audio.level();
     const now = performance.now();
     const shown = levelShown(level, this.meter);
     if (shown !== null) this.meterTo(shown);
-    const agent = levelShown(this.level(this.agentMeter), this.agentLevel);
+    const agent = levelShown(this.audio.voiceLevel(), this.agentLevel);
     if (agent !== null) {
       this.agentLevel = agent;
       for (const tell of this.agentMeters) tell(agent);
@@ -808,11 +690,7 @@ export class Conversation {
     this.turn += 1;
     this.speakingTurn += 1;
     if (this.workingTimer) clearTimeout(this.workingTimer);
-    try {
-      this.aside?.stop();
-    } catch {
-      // Already ended.
-    }
+    this.aside?.stop();
     this.aside = null;
     this.hush();
     this.queue = [];
@@ -1017,37 +895,28 @@ export class Conversation {
    * doesn't wait on the voice: made on the spot it came a second after its words showed.
    */
   private async makeFillers(): Promise<void> {
-    const ctx = this.ctx;
+    const run = this.run;
     this.fillerSounds = this.fillers.map(() => null);
     for (const [i, text] of this.fillers.entries()) {
-      if (!ctx || this.ctx !== ctx) return;
+      if (this.run !== run) return;
       const wav = await this.o.engine.speak(text, this.speakAs()).catch(() => null);
-      if (!wav || this.ctx !== ctx) continue;
-      let sound = await ctx.decodeAudioData(wav).catch(() => null);
-      const speed = fillerSpeed(text);
-      if (sound && speed !== 1) {
-        const quick = faster(sound.getChannelData(0), speed, sound.sampleRate);
-        sound = ctx.createBuffer(1, quick.length, sound.sampleRate);
-        sound.getChannelData(0).set(quick);
-      }
-      this.fillerSounds[i] = sound;
+      if (!wav || this.run !== run) continue;
+      this.fillerSounds[i] = await this.audio.clip(wav, fillerSpeed(text));
     }
   }
 
   /** This turn's filler, said at once; nothing when its sound isn't made yet. */
   private sayFiller(): void {
-    const ctx = this.ctx;
     const sound = this.fillerSounds[this.filler];
-    if (!ctx || !sound) return;
+    if (!sound) return;
     this.lastFiller = this.filler;
-    const node = ctx.createBufferSource();
-    node.buffer = sound;
-    node.connect(ctx.destination);
-    node.onended = () => {
-      if (this.aside === node) this.aside = null;
-    };
-    this.aside = node;
-    node.start();
+    const aside = this.audio.play(sound, {
+      aside: true,
+      ended: () => {
+        if (this.aside === aside) this.aside = null;
+      },
+    });
+    this.aside = aside;
   }
 
   /** More of the reply to say; `last` when nothing follows it. */
@@ -1081,11 +950,7 @@ export class Conversation {
   private beginSpeaking(): void {
     if (this.workingTimer) clearTimeout(this.workingTimer);
     // A filler isn't said over the answer.
-    try {
-      this.aside?.stop();
-    } catch {
-      // Already ended.
-    }
+    this.aside?.stop();
     this.aside = null;
     const turn = ++this.speakingTurn;
     if (this.agentMsg === null) this.agentMsg = this.addMessage("agent", "");
@@ -1120,10 +985,9 @@ export class Conversation {
   }
 
   /** A sentence's sound, made once: asked for ahead of its turn, it is ready when that comes. */
-  private soundFor(text: string): Promise<AudioBuffer | null> {
+  private soundFor(text: string): Promise<Clip | null> {
     const made = this.sounds.get(text);
     if (made) return made;
-    const ctx = this.ctx;
     const from = performance.now();
     const making = this.o.engine
       .speak(text.slice(0, 600), this.speakAs())
@@ -1131,8 +995,7 @@ export class Conversation {
         console.info(
           `[voice] sound for ${String(text.length)} letters made in ${((performance.now() - from) / 1000).toFixed(1)}s`,
         );
-        if (!wav || !ctx) return null;
-        return ctx.decodeAudioData(wav);
+        return wav ? this.audio.clip(wav) : null;
       })
       .catch(() => null);
     this.sounds.set(text, making);
@@ -1146,8 +1009,6 @@ export class Conversation {
     ofReply: boolean,
     progress?: (part: number) => void,
   ): Promise<void> {
-    const ctx = this.ctx;
-    if (!ctx) return;
     const sound = await this.soundFor(text);
     this.sounds.delete(text);
     if (!sound || !this.state.on || (ofReply && turn !== this.speakingTurn)) return;
@@ -1156,31 +1017,32 @@ export class Conversation {
     const next = ofReply ? this.queue[0] : undefined;
     if (next) void this.soundFor(next);
     await new Promise<void>((resolve) => {
-      const node = ctx.createBufferSource();
-      node.buffer = sound;
-      node.connect(this.out ?? ctx.destination);
-      const began = ctx.currentTime;
       const said: SaidSentence = { text, from: 0, to: 0 };
+      let playing: Playing | null = null;
       const timer = progress
         ? setInterval(() => {
-            progress(Math.min(1, (ctx.currentTime - began) / sound.duration));
+            if (playing) progress(playing.part());
           }, 80)
         : null;
-      node.onended = () => {
+      const ended = () => {
         if (timer) clearInterval(timer);
         // Cut off: what it had not reached was never said.
         if (ofReply) said.to = Math.min(said.to, performance.now());
-        if (this.playing === node) this.playing = null;
+        if (this.playing === playing) this.playing = null;
         resolve();
       };
-      if (!ofReply) this.aside = node;
-      if (ofReply) this.playing = node;
-      node.start();
+      playing = this.audio.play(sound, { aside: !ofReply, ended });
+      if (!playing) {
+        ended();
+        return;
+      }
+      if (ofReply) this.playing = playing;
+      else this.aside = playing;
       if (ofReply) {
         // Only the last half minute of it is ever asked about.
         const at = performance.now();
         said.from = at;
-        said.to = at + sound.duration * 1000;
+        said.to = at + sound.ms;
         this.saidAt = [...this.saidAt.filter((s) => s.to > at - 30_000), said];
       }
       if (ofReply) this.event({ kind: "speaking", text, at: Date.now() });
@@ -1203,7 +1065,7 @@ export class Conversation {
     // words are heard more surely.
     const over = this.turns.overReply({ level, now });
     if (!over) return;
-    this.duck(over.down);
+    this.audio.duck(over.down);
     if (!over.check) return;
     const turn = this.speakingTurn;
     // The last few seconds, not the whole reply so far: the check stays as quick at the end of
@@ -1241,43 +1103,15 @@ export class Conversation {
     });
   }
 
-  /** Anur's voice down while the person may be talking, and back up after. */
-  private duck(down: boolean): void {
-    const out = this.out;
-    if (!out || !this.ctx) return;
-    const to = down ? DUCKED : 1;
-    if (Math.abs(out.gain.value - to) < 0.01) return;
-    out.gain.setTargetAtTime(to, this.ctx.currentTime, 0.04);
-  }
-
   /** A short soft sound for what can't be seen without looking: heard, microphone off, microphone on. */
   private chime(kind: "heard" | "mic-off" | "mic-on"): void {
-    const ctx = this.ctx;
-    if (!ctx || this.state.muted) return;
-    const notes = kind === "heard" ? [660] : kind === "mic-on" ? [520, 780] : [780, 520];
-    notes.forEach((hz, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const at = ctx.currentTime + i * 0.09;
-      osc.type = "sine";
-      osc.frequency.value = hz;
-      gain.gain.setValueAtTime(0, at);
-      gain.gain.linearRampToValueAtTime(CHIME, at + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.11);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(at);
-      osc.stop(at + 0.13);
-    });
+    if (!this.state.muted) this.audio.chime?.(kind);
   }
 
   private hush(): void {
-    this.duck(false);
+    this.audio.duck(false);
     this.sounds.clear();
-    try {
-      this.playing?.stop();
-    } catch {
-      // Already ended.
-    }
+    this.playing?.stop();
     this.playing = null;
   }
 
@@ -1314,21 +1148,3 @@ function pcm16(f: Float32Array): Int16Array {
     pcm[i] = Math.max(-32768, Math.min(32767, Math.round((f[i] ?? 0) * 32767)));
   return pcm;
 }
-
-/** The microphone's sound as it comes, 32 ms at a time (tap.worklet.js), made in the page. */
-const TAP = `class VoiceTap extends AudioWorkletProcessor {
-  constructor() { super(); this.buf = new Float32Array(${String(FRAME)}); this.at = 0; }
-  process(inputs) {
-    const ch = inputs[0]?.[0];
-    if (!ch) return true;
-    for (let i = 0; i < ch.length; i++) {
-      this.buf[this.at++] = ch[i];
-      if (this.at === ${String(FRAME)}) { this.port.postMessage(this.buf.slice()); this.at = 0; }
-    }
-    return true;
-  }
-}
-registerProcessor("voice-tap", VoiceTap);`;
-let tapMade: string | null = null;
-const tapBlob = () =>
-  (tapMade ??= URL.createObjectURL(new Blob([TAP], { type: "text/javascript" })));

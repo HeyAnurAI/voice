@@ -38,6 +38,8 @@ export {
 } from "./models/cloud.ts";
 export { SETUPS, setupBytes, type PartsOptions, type Setup } from "./setups.ts";
 export { engineCalls } from "./calls.ts";
+export { localEngine } from "./local-engine.ts";
+export { StreamAudio, type StreamAudioOptions } from "./stream-audio.ts";
 export { voiceCommands } from "./testing.ts";
 export { makeWavs, type MakeWavsOptions, type WavVoice } from "./wavs.ts";
 export { serveStdio } from "./stdio.ts";

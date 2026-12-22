@@ -9,6 +9,8 @@ before 1.0, a minor release may change the interface, and says how here.
 
 - Cartesia hears and speaks, with your key (`cartesiaHearing`, `cartesiaSpeech`): offered when
   `CARTESIA_API_KEY` is set, and never chosen by itself.
+- A conversation runs in Node, on sound from anywhere (`audio`, with `StreamAudio` and
+  `localEngine` from `@heyanurai/voice/node`): samples in, speech out in real time.
 - Phonon speaks on Linux, x64 and ARM64: with glibc 2.35 or newer (Ubuntu 22.04, Debian 12), and
   AVX2 on x64. Elsewhere on Linux, eSpeak NG still speaks. A voice picked before stays: choose
   Phonon on the page, or run `npx voice --setup recommended`.
