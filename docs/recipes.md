@@ -20,6 +20,7 @@ every option.
 - [Choosing models, voices and devices](#choosing-models-voices-and-devices)
 - [Your own hearing or speaking part](#your-own-hearing-or-speaking-part)
 - [A conversation on a server: `StreamAudio`](#a-conversation-on-a-server-streamaudio)
+- [Phone calls: Twilio](#phone-calls-twilio)
 - [Download progress and errors](#download-progress-and-errors)
 - [Shutting down](#shutting-down)
 - [Troubleshooting](#troubleshooting)
@@ -547,6 +548,39 @@ One engine serves them all: each `localEngine(engine)` follows its own person, a
 models (about 1.5 GB in memory) are shared. On an Apple M4, with eight conversations going, each
 person saying a line every six seconds or so, a reply began about 0.8 s after the last word,
 against 0.6 s with one to four; with sixteen it was 2.8 s.
+
+## Phone calls: Twilio
+
+`twilioCalls` answers a Twilio number: each call is a conversation of its own, all on one engine.
+Your server gives it two things, Twilio's `POST` for each call and the WebSocket its sound comes on:
+
+```ts
+import { defaultEngine, twilioCalls } from "@heyanurai/voice/node";
+
+const calls = twilioCalls({
+  engine,
+  authToken: process.env.TWILIO_AUTH_TOKEN ?? "",
+  url: "https://voice.example.com/call", // the number's incoming calls, with POST
+  soundUrl: "wss://voice.example.com/sound",
+  conversation: (call) => ({
+    greeting: "Hi, this is the clinic. How can I help?",
+    agent: (line, turn) => answer(line, turn, { onBye: call.hangUp }), // call.from: who it is
+  }),
+});
+
+const xml = calls.answer(fields, signature); // POST /call: null is a 403, else text/xml
+calls.connect(socket); // a WebSocket opened at /sound (the ws package's)
+```
+
+[`examples/twilio`](../examples/twilio) is the whole server.
+
+- **Who gets in:** only a request signed with your Auth Token is answered, and each call's sound
+  needs a key made for it, good once. But anyone may call the number, so give the agent nothing to
+  do that a stranger shouldn't: never `claudeCodeAgent()` or another that can change your files.
+- **Ending a call:** the caller hangs up or says "goodbye", nobody speaks for five minutes, or the
+  agent calls `call.hangUp()`, which waits for what is being said.
+- **How many at once:** eight unless you give `most`; the next hears a busy line.
+- **What leaves the computer:** the call's sound goes through Twilio, as any call to the number does.
 
 ## Download progress and errors
 
