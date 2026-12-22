@@ -1,6 +1,6 @@
 {
-  "date": "2026-12-21",
-  "commit": "540cc7d",
+  "date": "2026-12-22",
+  "commit": "81049b6",
   "metrics": {
     "Whole lines: the turn ends after the last word, median (ms)": 420,
     "Whole lines: … p90 (ms)": 490,
@@ -11,6 +11,8 @@
     "Paused after \"um\", \"uh\": cut off": "3/16",
     "Paused after a whole sentence: cut off (either is fair)": "14/14",
     "Listening phrases that stop a reply": "1/44",
+    "Short lines unnoticed after 20 s of quiet": "0/44",
+    "… over a phone": "2/44",
     "Interruptions that don't stop it": "0/20"
   }
 }

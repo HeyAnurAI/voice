@@ -11,6 +11,8 @@
  *   the last word, whether it ended while the person was still going, how often it waited long.
  * - Each phrase said over a reply ("mm-hm", "wait, go back"), heard by Parakeet: whether it would
  *   stop the reply (`interrupts`), against whether it should.
+ * - Each line of a word or two said after 20 s of quiet, as recorded and as a phone call has it:
+ *   how many begin no turn at all (short-words.ts).
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -21,6 +23,7 @@ import { interrupts } from "../src/text.ts";
 import { defaultVoiceDir } from "../src/node/engine.ts";
 import { parakeet } from "../src/node/models/parakeet.ts";
 import { readWav } from "../src/node/wavs.ts";
+import { overPhone, unnoticed } from "./short-words.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 const recordings = path.join(root, "evals", "recordings");
@@ -85,6 +88,22 @@ for (const voice of voices)
     });
   }
 await hearing.close?.();
+
+// The short lines, after a long quiet.
+const short = voices.flatMap((v) =>
+  (sets[v] ?? [])
+    .filter((c) => c.kind === "whole" && c.text.split(" ").length <= 2)
+    .map((c) => {
+      const { pcm } = readWav(
+        new Uint8Array(readFileSync(path.join(recordings, v, `${c.id}.wav`))),
+      );
+      return Float32Array.from(pcm, (x) => x / 32768);
+    }),
+);
+const [missedHere, missedByPhone] = await Promise.all([
+  unnoticed(short, dir),
+  unnoticed(short.map(overPhone), dir),
+]);
 process.stderr.write("\n");
 
 const pct = (xs: number[], p: number) => {
@@ -109,6 +128,8 @@ const metrics: Record<string, number | string> = {
   'Paused after "um", "uh": cut off': cut("filler"),
   "Paused after a whole sentence: cut off (either is fair)": cut("after-whole"),
   "Listening phrases that stop a reply": `${String(phrases.filter((p) => !p.should && p.stops).length)}/${String(phrases.filter((p) => !p.should).length)}`,
+  "Short lines unnoticed after 20 s of quiet": `${String(missedHere)}/${String(short.length)}`,
+  "… over a phone": `${String(missedByPhone)}/${String(short.length)}`,
   "Interruptions that don't stop it": `${String(phrases.filter((p) => p.should && !p.stops).length)}/${String(phrases.filter((p) => p.should).length)}`,
 };
 
