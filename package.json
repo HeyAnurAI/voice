@@ -74,6 +74,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "dev": "node scripts/dev.mjs",
     "typecheck": "tsc",
     "test": "pnpm build && tsc && vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts",
