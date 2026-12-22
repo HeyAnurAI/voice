@@ -35,8 +35,8 @@ in your project. What it adds to your app:
   checked against pinned hashes. After that, hearing and speaking run on the computer, and what
   people say doesn't leave it.
 - **Your agent** gets each line people say, as your app already sends text to it.
-- **Speech services**, only if you choose them and set their key: Deepgram or OpenAI hear,
-  ElevenLabs or OpenAI speak. Then the sound or text goes to that service. The plugin never sets
+- **Speech services**, only if you choose them and set their key: Deepgram, OpenAI or
+  Cartesia hear, ElevenLabs, Cartesia or OpenAI speak. Then the sound or text goes to that service. The plugin never sets
   one up unless you ask.
 
 ## More

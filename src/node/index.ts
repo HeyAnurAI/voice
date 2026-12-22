@@ -28,6 +28,8 @@ export { firstOf } from "./first-of.ts";
 export { systemVoice } from "./models/system-voice.ts";
 export {
   cloudChoices,
+  cartesiaHearing,
+  cartesiaSpeech,
   deepgramHearing,
   elevenLabsSpeech,
   openaiHearing,

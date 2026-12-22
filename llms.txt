@@ -1,6 +1,6 @@
 # @heyanurai/voice
 
-> Add voice conversations to a TypeScript app, as Pipecat does for Python: it listens, knows when the person has finished, streams your agent's reply as speech, and stops when they talk over it. Every speech model runs locally by default (Moonshine, Parakeet, Phonon, Silero, Smart Turn); Deepgram, OpenAI and ElevenLabs can hear or speak with your key. Node 22+, Apache-2.0.
+> Add voice conversations to a TypeScript app, as Pipecat does for Python: it listens, knows when the person has finished, streams your agent's reply as speech, and stops when they talk over it. Every speech model runs locally by default (Moonshine, Parakeet, Phonon, Silero, Smart Turn); Deepgram, OpenAI, ElevenLabs and Cartesia can hear or speak with your key. Node 22+, Apache-2.0.
 
 Install: `npm install @heyanurai/voice onnxruntime-node --ignore-scripts`. Try: `npx @heyanurai/voice`.
 
@@ -16,6 +16,6 @@ Install: `npm install @heyanurai/voice onnxruntime-node --ignore-scripts`. Try: 
 ## API at a glance
 
 - `@heyanurai/voice`: `Conversation`, `remoteEngine`, `remoteAgent`, `audioDevices`, `BACKCHANNELS`, `FILLERS`.
-- `@heyanurai/voice/node`: `serve`, `defaultEngine`, `VoiceEngine`, `engineCalls`, `serveStdio`; parts `moonshine`, `parakeet`, `appleSpeech`, `phonon`, `systemVoice`, `silero`, `smartTurn`, `deepgramHearing`, `openaiHearing`, `elevenLabsSpeech`, `openaiSpeech`; agents `claudeCodeAgent`, `codexAgent`, `commandAgent`, `installedAgents`.
+- `@heyanurai/voice/node`: `serve`, `defaultEngine`, `VoiceEngine`, `engineCalls`, `serveStdio`; parts `moonshine`, `parakeet`, `appleSpeech`, `phonon`, `systemVoice`, `silero`, `smartTurn`, `deepgramHearing`, `openaiHearing`, `elevenLabsSpeech`, `openaiSpeech`, `cartesiaHearing`, `cartesiaSpeech`; agents `claudeCodeAgent`, `codexAgent`, `commandAgent`, `installedAgents`.
 - `@heyanurai/voice/devtools`: `mountDevtools`.
 - `@heyanurai/voice/testing`: `TestConversation`.

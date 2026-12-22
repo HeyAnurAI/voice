@@ -287,7 +287,7 @@ const engine = defaultEngine({
   runtime: onnxRuntimePath, // the ONNX runtime the app bundles
   hear: "apple", // Apple speech on macOS 26 and later, Moonshine elsewhere; "moonshine" by default
   appleProgram: appleHearPath, // a built Apple speech helper, where Xcode's tools aren't
-  cloud: false, // never offer Deepgram, OpenAI or ElevenLabs, even with their keys set
+  cloud: false, // never offer Deepgram, OpenAI, ElevenLabs or Cartesia, even with their keys set
 });
 ```
 
@@ -374,12 +374,15 @@ local models, on the page and in `choices`. They use plain HTTP, with no SDK to 
 | -------------------- | ----------------------------- | -------------------- |
 | `deepgramHearing()`  | Deepgram Nova-3               | `DEEPGRAM_API_KEY`   |
 | `openaiHearing()`    | OpenAI GPT-4o mini Transcribe | `OPENAI_API_KEY`     |
+| `cartesiaHearing()`  | Cartesia Ink Whisper, English | `CARTESIA_API_KEY`   |
 | `elevenLabsSpeech()` | ElevenLabs Flash v2.5         | `ELEVENLABS_API_KEY` |
+| `cartesiaSpeech()`   | Cartesia Sonic 3.6            | `CARTESIA_API_KEY`   |
 | `openaiSpeech()`     | OpenAI GPT-4o mini TTS        | `OPENAI_API_KEY`     |
 
 Each takes `{ apiKey, model }`. A hearing service suits `hearTurn`, the turn that is acted
 on: as `hear` it is asked again and again while you talk, for the captions. ElevenLabs offers
-your account's voices. A key it refuses shows on the page, and the local part is used until it's
+your account's voices; Cartesia offers yours and a hundred of its English ones, and takes any
+other by its id. A key it refuses shows on the page, and the local part is used until it's
 fixed. `node scripts/cloud-check.mjs` tries each one whose key is set, timed.
 
 ```ts

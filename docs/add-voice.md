@@ -124,8 +124,9 @@ Map `messages` to your LLM's history with `role: m.role === "agent" ? "assistant
 ## Hearing and speaking by a service
 
 Local by default. With a key, a service can hear or speak instead: `deepgramHearing()`,
-`openaiHearing()`, `elevenLabsSpeech()`, `openaiSpeech()` from `@heyanurai/voice/node`, reading
-`DEEPGRAM_API_KEY`, `OPENAI_API_KEY` or `ELEVENLABS_API_KEY`. A hearing service suits
+`openaiHearing()`, `cartesiaHearing()`, `elevenLabsSpeech()`, `cartesiaSpeech()`, `openaiSpeech()`
+from `@heyanurai/voice/node`, reading `DEEPGRAM_API_KEY`, `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`
+or `CARTESIA_API_KEY`. A hearing service suits
 `hearTurn` (the turn that is acted on); as `hear` it is called again and again for captions.
 
 ```ts
