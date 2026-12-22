@@ -9,6 +9,7 @@ a folder works on its own anywhere: `npm install --ignore-scripts`, then its REA
   page runs `Conversation`.
 - [`electron`](electron): an Electron app. The engine runs in the main process, the window
   reaches it over IPC.
+- [`twilio`](twilio): a phone number. Twilio sends each call to a Node server, which answers it.
 
 [Adding voice to an app](../docs/add-voice.md) explains each shape; [Recipes](../docs/recipes.md)
 has other agents (OpenAI, Ollama, the Vercel AI SDK) and features.

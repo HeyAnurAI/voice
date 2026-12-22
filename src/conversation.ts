@@ -1048,7 +1048,8 @@ export class Conversation {
       if (ofReply) this.event({ kind: "speaking", text, at: Date.now() });
       if (ofReply && !this.timing.has("sound")) {
         this.timing.mark("sound", performance.now());
-        console.info(this.timing.line());
+        const line = this.timing.line();
+        if (line) console.info(line);
         const numbers = this.timing.numbers();
         if (numbers) this.event({ kind: "turn", ...numbers, at: Date.now() });
         if (numbers) this.patchMessage(this.agentMsg, { ms: numbers.ms });

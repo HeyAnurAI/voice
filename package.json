@@ -21,6 +21,8 @@
     "deepgram",
     "elevenlabs",
     "cartesia",
+    "twilio",
+    "telephony",
     "openai",
     "claude-code",
     "typescript",

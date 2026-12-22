@@ -51,6 +51,15 @@ export {
   type ServeOptions,
   type VoiceServer,
 } from "./server.ts";
+export {
+  isTwilios,
+  twilioCalls,
+  type CallConversation,
+  type CallSocket,
+  type PhoneCall,
+  type TwilioCalls,
+  type TwilioCallsOptions,
+} from "./twilio.ts";
 export { commandAgent } from "./command.ts";
 export {
   claudeCodeAgent,

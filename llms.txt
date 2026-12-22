@@ -16,6 +16,6 @@ Install: `npm install @heyanurai/voice onnxruntime-node --ignore-scripts`. Try: 
 ## API at a glance
 
 - `@heyanurai/voice`: `Conversation`, `remoteEngine`, `remoteAgent`, `audioDevices`, `BACKCHANNELS`, `FILLERS`.
-- `@heyanurai/voice/node`: `serve`, `defaultEngine`, `VoiceEngine`, `engineCalls`, `localEngine`, `StreamAudio`, `serveStdio`; parts `moonshine`, `parakeet`, `appleSpeech`, `phonon`, `systemVoice`, `silero`, `smartTurn`, `deepgramHearing`, `openaiHearing`, `elevenLabsSpeech`, `openaiSpeech`, `cartesiaHearing`, `cartesiaSpeech`; agents `claudeCodeAgent`, `codexAgent`, `commandAgent`, `installedAgents`.
+- `@heyanurai/voice/node`: `serve`, `defaultEngine`, `VoiceEngine`, `engineCalls`, `localEngine`, `StreamAudio`, `twilioCalls`, `serveStdio`; parts `moonshine`, `parakeet`, `appleSpeech`, `phonon`, `systemVoice`, `silero`, `smartTurn`, `deepgramHearing`, `openaiHearing`, `elevenLabsSpeech`, `openaiSpeech`, `cartesiaHearing`, `cartesiaSpeech`; agents `claudeCodeAgent`, `codexAgent`, `commandAgent`, `installedAgents`.
 - `@heyanurai/voice/devtools`: `mountDevtools`.
 - `@heyanurai/voice/testing`: `TestConversation`.

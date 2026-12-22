@@ -87,7 +87,8 @@ Then ask it to add voice to your app, or run `/add-voice:add-voice`.
 
 - **The page** (`@heyanurai/voice`): `Conversation`, the turn-taking loop. It runs in any
   browser, with the page's microphone and speakers; or in Node, on
-  [sound from anywhere](docs/recipes.md#a-conversation-on-a-server-streamaudio).
+  [sound from anywhere](docs/recipes.md#a-conversation-on-a-server-streamaudio), as
+  [a phone call through Twilio](docs/recipes.md#phone-calls-twilio).
 - **Node** (`@heyanurai/voice/node`): `VoiceEngine`, which fetches and runs the models that
   hear, speak and tell a voice from noise; and `serve`, the server behind `npx voice`.
 

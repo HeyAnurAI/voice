@@ -1,0 +1,13 @@
+{
+  "name": "voice-example-twilio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@heyanurai/voice": "^1.4.0",
+    "onnxruntime-node": "^1.20.0",
+    "ws": "^8.18.0"
+  }
+}
