@@ -10,37 +10,22 @@
  */
 import { localCommand } from "./local.ts";
 import { FILLERS, faster, fillerShown, fillerSpeed, nextFiller } from "./fillers.ts";
-import { Heard } from "./heard.ts";
 import { TurnTiming } from "./timing.ts";
 import {
   closing,
   firstClause,
-  interrupts,
   levelShown,
   madeUp,
-  ownWords,
   said,
   saidSince,
   scrap,
   sentencesIn,
   spokenText,
-  words,
   type SaidSentence,
 } from "./text.ts";
 import { replyOf } from "./answer.ts";
-import {
-  ASK_MS,
-  BEFORE_MS,
-  BEGUN_MS,
-  CAPTION_MS,
-  DROPPED_MS,
-  MID_MS,
-  PAUSE_MS,
-  STILL_MS,
-  TICK_MS,
-  VOICELESS_MS,
-  turnWait,
-} from "./turn-end.ts";
+import { TICK_MS } from "./turn-end.ts";
+import { OVER_TAIL_S, TurnTaking, type TurnHearing } from "./turn-taking.ts";
 import type {
   AudioDevice,
   ConversationEvent,
@@ -66,16 +51,12 @@ export async function audioDevices(): Promise<{
   return { microphones: of("audioinput"), speakers: of("audiooutput") };
 }
 
-/** How often, while a reply is said, the microphone is listened to for the person talking over it. */
-const OVER_MS = 500;
 /** How long to wait for the recording to hand over what it holds, before hearing it without. */
 const FLUSH_MS = 150;
 /** How long the room has been quiet before word of a run is said. */
 const NEWS_QUIET_MS = 1500;
 /** How long with nothing said before the microphone is switched off. */
 const IDLE_OFF_MS = 300_000;
-/** How much of the recording is heard when checking whether the person is talking over a reply. */
-const OVER_TAIL_S = 4;
 /**
  * Before that tail, how much more of the reply may still be in it: the recording's lag, the
  * room, and each word's time guessed from how far into its sentence it is.
@@ -112,23 +93,10 @@ export class Conversation {
   private chunks: Blob[] = [];
   private tick: ReturnType<typeof setInterval> | null = null;
 
-  // The turn being heard.
-  private spoke = false;
-  private loudFor = 0;
-  private lastLoud = 0;
-  private recordingSince = 0;
-  private floor = 0.008;
-  private captioning = false;
-  private lastCaption = 0;
-  private lastHeard = "";
-  /** The turn heard ahead, from the moment the sound dropped (`at`, the last loud moment it follows). */
-  private early: { at: number; heard: Promise<string>; text?: string } | null = null;
-  /** Whether the turn sounds finished, asked once the sound dropped (`at`); `sure` comes later. */
-  private verdict: { at: number; sure?: number | null } | null = null;
-  /** Since when the words heard have been the same, the loudest the turn has been, and when it began. */
-  private sameSince = 0;
-  private peak = 0;
-  private spokeAt = 0;
+  /** Whose turn it is to speak: when theirs has begun and is over, and when they talk over a reply. */
+  private readonly turns = new TurnTaking();
+  /** The turn's words, heard ahead from the moment the sound dropped. */
+  private early: { hearing: TurnHearing; heard: Promise<string> } | null = null;
   private turn = 0;
 
   // The reply being said.
@@ -149,16 +117,8 @@ export class Conversation {
   private filler = 0;
   private lastFiller: number | null = null;
   private speakingTurn = 0;
-  private checking = false;
-  private lastOverCheck = 0;
-  /** When the microphone last had sound in it while a reply was said. */
-  private overAt = 0;
-  /** When the sound over the reply began, after a quiet: where the person's words start. */
-  private overFrom = 0;
   /** What the turn is heard from: after an interruption, its words, not what was said before it. */
   private keepFrom = 0;
-  /** When the person's own words were last heard under a reply. */
-  private ownAt = 0;
   private workingTimer: ReturnType<typeof setTimeout> | null = null;
   /** Word of runs that ended, waiting to be said: never over the person or a reply. */
   private news: string[] = [];
@@ -176,13 +136,9 @@ export class Conversation {
   private waiting: { sound: Float32Array; at: number }[] = [];
   private asking = false;
   private fresh = true;
-  private readonly heardBy = new Heard();
 
   /** Something is being typed in the bar. */
   private typing = false;
-  /** While it works: whether the person has spoken, and when they last were. */
-  private overWork = { spoke: false, at: 0, checking: false };
-
   /** Sentences' sounds, being made or made, until each is said. */
   private readonly sounds = new Map<string, Promise<AudioBuffer | null>>();
   /** Words of this reply were said before a step of it ran. */
@@ -497,7 +453,7 @@ export class Conversation {
     const sure = (await this.o.engine.listen?.(pcm, { fresh }).catch(() => null)) ?? null;
     this.asking = false;
     if (sure)
-      this.heardBy.add(
+      this.turns.heardBy.add(
         frames.map((f) => f.at),
         sure,
         performance.now(),
@@ -515,12 +471,10 @@ export class Conversation {
     if (this.tap) this.tap.port.onmessage = null;
     this.tap = this.tapSource = null;
     this.waiting = [];
-    this.heardBy.clear();
     this.stream = this.source = this.recorder = null;
     this.chunks = [];
-    this.spoke = false;
+    this.turns.closed();
     this.early = null;
-    this.verdict = null;
   }
 
   /**
@@ -600,13 +554,8 @@ export class Conversation {
     recorder.start(200);
     this.recorder = recorder;
     this.chunks = chunks;
-    this.recordingSince = performance.now();
     this.keepFrom = 0;
-    this.spoke = false;
-    this.loudFor = 0;
-    this.lastHeard = "";
-    this.peak = 0;
-    this.sameSince = performance.now();
+    this.turns.recording(performance.now());
   }
 
   /**
@@ -642,7 +591,7 @@ export class Conversation {
       // Counted back from the recording's end: a stream an app made records nothing while
       // nothing plays into it, so its recording is shorter than the time that passed.
       const back =
-        this.keepFrom > this.recordingSince
+        this.keepFrom > this.turns.recordingSince
           ? Math.round(((performance.now() - this.keepFrom) / 1000) * sound.sampleRate)
           : all.length;
       const f = all.subarray(Math.max(0, all.length - (tail ? tail * sound.sampleRate : back)));
@@ -693,16 +642,10 @@ export class Conversation {
    * the person says so. Anything else said then is not a new request.
    */
   private workTick(level: number, now: number): void {
-    if (!this.state.micOn || this.overWork.checking) return;
-    const voice = this.heardBy.answering(now)
-      ? this.heardBy.voiceWithin(now, 200)
-      : level > Math.max(0.01, this.floor * 2.2);
-    if (voice) this.overWork = { spoke: true, at: now, checking: false };
-    if (!this.overWork.spoke || now - this.overWork.at < 500) return;
-    this.overWork = { spoke: false, at: 0, checking: true };
+    if (!this.state.micOn || !this.turns.whileWorking({ level, now })) return;
     const turn = this.turn;
     void this.hear(true, OVER_TAIL_S).then((heard) => {
-      this.overWork.checking = false;
+      this.turns.workChecked();
       if (turn !== this.turn || this.state.phase !== "working") return;
       if (this.o.commands !== false && localCommand(heard, this.o.name) === "quiet") this.cancel();
     });
@@ -710,7 +653,12 @@ export class Conversation {
 
   private listenTick(level: number, now: number): void {
     // A run ended: said in a quiet moment, when nobody is mid-sentence and no answer is on its way.
-    if (this.news.length && !this.spoke && this.replyDone && now - this.lastLoud > NEWS_QUIET_MS) {
+    if (
+      this.news.length &&
+      !this.turns.spoke &&
+      this.replyDone &&
+      now - this.turns.lastLoud > NEWS_QUIET_MS
+    ) {
       const said = this.news.splice(0).join(" ");
       this.turn += 1;
       this.set({ heard: "", about: null });
@@ -719,171 +667,91 @@ export class Conversation {
     }
     if (!this.state.micOn || this.typing) return;
     // Nobody has spoken for a while: the microphone is let go of, not left open on the room.
-    if (!this.spoke && this.replyDone && now - this.idleAt > IDLE_OFF_MS) {
+    if (!this.turns.spoke && this.replyDone && now - this.idleAt > IDLE_OFF_MS) {
       this.chime("mic-off");
       this.closeMic();
       this.set({ micOn: false, heard: "", caption: "", settled: 0 });
       this.meterTo(0);
       return;
     }
-    // The room's own hum: followed down at once and up slowly, so a fan, or a microphone
-    // that turns itself up in the quiet, doesn't pass for a voice that never stops.
-    if (level < this.floor) this.floor = this.floor * 0.5 + level * 0.5;
-    else if (level < this.floor * 4) this.floor += (level - this.floor) * 0.004;
-    this.peak = Math.max(this.peak, level);
-    const sound = level > Math.max(0.01, this.floor * 2.2);
-    const told = this.heardBy.answering(now);
-    // A turn begins with a voice, where the detector can say, and with loudness where it can't
-    // yet. Once begun, the sound dropping is the pause, told at once; a quiet voice keeps it
-    // going, and sound that is nobody's (a fan, music) doesn't.
-    const loud = !this.spoke
-      ? told
-        ? this.heardBy.begun(now)
-        : sound
-      : // Its answers come late while words are heard: its last word on the sound stands a while.
-        this.heardBy.answering(now, 3000)
-        ? (sound && this.heardBy.voiceless(this.spokeAt) < VOICELESS_MS) ||
-          this.heardBy.voiceWithin(now, 200)
-        : sound;
-    if (loud) {
-      this.loudFor += TICK_MS;
-      this.lastLoud = now;
-      if (this.loudFor >= BEGUN_MS && !this.spoke) {
-        this.spoke = true;
-        this.spokeAt = now;
-      }
-    } else if (!this.spoke) this.loudFor = 0;
-    if (!this.spoke) {
-      // Sound that never rose clear of the hum may still be words: listened to, now and then.
-      if (
-        !told &&
-        !this.captioning &&
-        now - this.lastCaption > 2000 &&
-        this.peak > this.floor * 1.5
-      ) {
-        this.captioning = true;
-        this.lastCaption = now;
-        const turn = this.turn;
-        void this.hear().then((text) => {
-          this.captioning = false;
-          if (turn !== this.turn || this.state.phase !== "listening" || this.spoke) return;
-          if (said(text).length) {
-            this.spoke = true;
-            this.spokeAt = performance.now();
-            this.lastLoud = performance.now();
-          }
-        });
-      }
-      // Long quiet: start the recording over, so a turn doesn't begin with a minute of nothing.
-      if (now - this.recordingSince > 12_000 && !this.captioning) this.record();
-      return;
-    }
-    // Whether they've finished, by the sound of it: the voice falls at the end of a question and
-    // hangs mid-thought. Asked once the sound drops; the pause decides until it answers.
-    const finished = this.o.engine.finished;
-    if (finished && now - this.lastLoud > ASK_MS && this.verdict?.at !== this.lastLoud) {
-      const verdict: { at: number; sure?: number | null } = { at: this.lastLoud };
-      this.verdict = verdict;
-      void finished({ ms: now - this.spokeAt + BEFORE_MS })
+    const { finished } = this.o.engine;
+    const next = this.turns.listen({
+      level,
+      now,
+      pauseMs: this.o.turnTaking?.pauseMs,
+      asks: !!finished,
+    });
+    if (next.ask && finished) {
+      const { verdict, ms } = next.ask;
+      void finished({ ms })
         .catch(() => null)
         .then((sure) => {
           verdict.sure = sure;
         });
     }
-    // The sound has dropped: the turn's hearing starts now, so that if this is the pause it is
-    // mostly done by the time the pause is long enough to act on. Where the engine is asked
-    // whether it sounds finished, it starts with that question, not after its answer: a turn
-    // that sounds finished ends as soon as it is heard. If they go on, it is dropped.
-    const asked = this.verdict?.at === this.lastLoud;
-    if ((now - this.lastLoud > DROPPED_MS || asked) && this.early?.at !== this.lastLoud) {
-      const at = this.lastLoud;
-      const turn = this.turn;
-      const heard = this.hear(true);
-      const early: { at: number; heard: Promise<string>; text?: string } = { at, heard };
-      this.early = early;
-      // The surer words, as soon as they are known: whether the line is whole is judged on them.
-      void heard.then((text) => {
-        early.text = text;
-        if (turn !== this.turn || this.early?.at !== at || !text) return;
-        if (words(text).join(" ") !== words(this.lastHeard).join(" "))
-          this.sameSince = performance.now();
-        this.lastHeard = text;
-        this.set({ caption: text, settled: text.length });
-      });
-    }
-    // The turn ends at a pause in the sound, at once where it sounds finished, later mid-thought
-    // ("tell me more about…"); or when the words have stopped changing, which holds in a noisy
-    // room where the sound never drops; or after half a minute, whatever is heard.
-    const still = this.lastHeard !== "" && now - this.sameSince > STILL_MS;
-    const wait = turnWait({
-      pauseMs: this.o.turnTaking?.pauseMs ?? PAUSE_MS,
-      heard: this.lastHeard,
-      // The turn's own hearing, to its pause: captions may not have the last words yet. Heard as
-      // nothing, so soon after the last word, it isn't believed: the pause decides.
-      heardAll: this.early?.at === this.lastLoud && !!this.early.text?.trim(),
-      sure: this.verdict?.at === this.lastLoud ? this.verdict.sure : undefined,
+    if (next.hear) this.hearAhead(next.hear);
+    if (next.then === "end") void this.endTurn();
+    else if (next.then === "caption") this.caption();
+    else if (next.then === "glimpse") this.glimpse();
+    else if (next.then === "restart") this.record();
+  }
+
+  /** The turn heard as soon as the sound drops: if they go on, it is dropped. */
+  private hearAhead(hearing: TurnHearing): void {
+    const turn = this.turn;
+    const heard = this.hear(true);
+    this.early = { hearing, heard };
+    // The surer words, as soon as they are known: whether the line is whole is judged on them.
+    void heard.then((text) => {
+      hearing.text = text;
+      if (turn !== this.turn || !this.turns.isLatest(hearing) || !text) return;
+      this.turns.heard(text, performance.now());
+      this.set({ caption: text, settled: text.length });
     });
-    if (
-      now - this.lastLoud > wait ||
-      (still && now - this.lastLoud > wait) ||
-      (still && now - this.sameSince > STILL_MS + MID_MS) ||
-      now - this.spokeAt > 30_000
-    ) {
-      void this.endTurn();
-      return;
-    }
-    // No captions once the sound has dropped: nothing new is being said, and they slow the turn's hearing.
-    if (
-      !this.captioning &&
-      now - this.lastLoud < DROPPED_MS &&
-      now - this.lastCaption > CAPTION_MS
-    ) {
-      this.captioning = true;
-      this.lastCaption = now;
-      const turn = this.turn;
-      void this.hear().then((text) => {
-        this.captioning = false;
-        if (turn !== this.turn || this.state.phase !== "listening" || !text) return;
-        // Heard again as more is said: only the words two hearings agree on show as settled.
-        const before = this.lastHeard.split(" ");
-        const after = text.split(" ");
-        let same = 0;
-        while (
-          same < after.length - 1 &&
-          before[same]?.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") ===
-            after[same]?.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")
-        )
-          same += 1;
-        if (words(text).join(" ") !== words(this.lastHeard).join(" "))
-          this.sameSince = performance.now();
-        this.lastHeard = text;
-        this.set({ caption: text, settled: after.slice(0, same).join(" ").length, heard: "" });
+  }
+
+  /** The words so far, shown: only those two hearings agree on as settled. */
+  private caption(): void {
+    const turn = this.turn;
+    void this.hear().then((text) => {
+      this.turns.captioned();
+      if (turn !== this.turn || this.state.phase !== "listening" || !text) return;
+      this.set({
+        caption: text,
+        settled: this.turns.caption(text, performance.now()),
+        heard: "",
       });
-    }
+    });
+  }
+
+  /** Sound that never rose clear of the room's hum, listened to for words. */
+  private glimpse(): void {
+    const turn = this.turn;
+    void this.hear().then((text) => {
+      this.turns.captioned();
+      if (turn !== this.turn || this.state.phase !== "listening" || this.turns.spoke) return;
+      if (said(text).length) this.turns.glimpsed(performance.now());
+    });
   }
 
   /** The pause came: what was said is acted on, and the microphone goes on listening. */
   private async endTurn(): Promise<void> {
     const turn = ++this.turn;
     this.timing.begin();
-    // The detector's word stands for 200 ms: the quiet began with the voice's last sound, not after that.
-    const voice = this.heardBy.lastVoice;
-    this.timing.mark(
-      "quiet",
-      this.lastLoud - voice < 250 ? Math.min(voice, this.lastLoud) : this.lastLoud,
-    );
+    this.timing.mark("quiet", this.turns.quietFrom);
     this.timing.mark("ended", performance.now());
     this.set({ phase: "working" });
     const early = this.early;
     this.early = null;
-    this.verdict = null;
-    let line = early && early.at === this.lastLoud ? await early.heard : await this.hear(true);
+    this.turns.ended();
+    const ahead = () => !!early && early.hearing.at === this.turns.lastLoud;
+    let line = early && ahead() ? await early.heard : await this.hear(true);
     // Heard as nothing at once, the turn is heard again: what came after had more to go on.
-    if (!line.trim() && early && early.at === this.lastLoud) line = await this.hear(true);
+    if (!line.trim() && ahead()) line = await this.hear(true);
     const heard = line;
-    const caption = this.lastHeard;
+    const caption = this.turns.lastHeard;
     // "Thank you." out of a murmur: the other hearing is asked, and no words there is nothing said.
-    if (madeUp(line) && !said(this.lastHeard).length && !said(await this.hear()).length) line = "";
+    if (madeUp(line) && !said(caption).length && !said(await this.hear()).length) line = "";
     this.record();
     if (turn !== this.turn) return;
     // A cough or an "um" is not a message. "Yes" is: it may be the answer to what was just asked.
@@ -1329,39 +1197,28 @@ export class Conversation {
 
   private speakTick(level: number, now: number): void {
     if (this.o.turnTaking?.interruptions === false) return;
-    if (this.state.muted || !this.playing || this.checking) return;
-    // Loudness can't tell the person from the reply coming back through the speakers (it was tried:
-    // with real speakers nothing short of shouting got through). So when the microphone has sound in
-    // it, what it holds is heard, by the surer model, and it is their words that interrupt: two of
-    // their own, not the reply's and not "okay"; or "stop" or "wait" alone.
-    // Sound, or a voice the detector heard under it: echo cancelling leaves little of either.
-    if (level > Math.max(0.01, this.floor * 2.2) || this.heardBy.voiceWithin(now, 300)) {
-      if (now - this.overAt > 700) this.overFrom = now;
-      this.overAt = now;
-    }
-    // Sound at the microphone while Anur talks: its voice is turned down at once, as a person's
-    // drops when someone starts to speak, and comes back up if it was nothing. Quieter, less
-    // of it leaks back into the microphone, so the person's words are heard more surely.
-    this.duck(now - this.overAt < 700);
-    if (now - this.overAt > 700 || now - this.lastOverCheck < OVER_MS) return;
-    this.lastOverCheck = now;
-    this.checking = true;
+    if (this.state.muted || !this.playing) return;
+    // Sound at the microphone while Anur talks: its voice is turned down at once, and comes back
+    // up if it was nothing. Quieter, less of it leaks back into the microphone, so the person's
+    // words are heard more surely.
+    const over = this.turns.overReply({ level, now });
+    if (!over) return;
+    this.duck(over.down);
+    if (!over.check) return;
     const turn = this.speakingTurn;
     // The last few seconds, not the whole reply so far: the check stays as quick at the end of
     // a long answer as at its start.
     void this.hear(true, OVER_TAIL_S).then((heard) => {
-      this.checking = false;
+      this.turns.overChecked();
       if (turn !== this.speakingTurn || this.state.phase !== "speaking") return;
       // Their words against what was said while the sound heard was recorded, not the whole
       // reply: a question about what it said uses its words.
       const echo = saidSince(this.saidAt, now - OVER_TAIL_S * 1000 - ECHO_SLACK_MS);
-      // A word of their own, though not enough to stop it: they may be starting as it ends.
       const listening = { backchannels: this.o.turnTaking?.backchannels ?? [] };
-      if (ownWords(heard, echo, listening).length) this.ownAt = performance.now();
-      if (!interrupts(heard, echo, listening)) return;
+      if (!this.turns.talkedOver(heard, echo, listening, performance.now())) return;
       // They are talking: it stops, and what they have said so far opens their turn. Only this
       // stretch of it: an "okay" said earlier that stopped nothing isn't part of what they say now.
-      this.keepFrom = this.wordsFrom(now);
+      this.keepFrom = this.turns.wordsFrom(now);
       this.speakingTurn += 1;
       this.hush();
       this.closeAgent(true);
@@ -1373,9 +1230,7 @@ export class Conversation {
       this.queue = [];
       this.replyDone = true;
       this.event({ kind: "idle", at: Date.now() });
-      this.spoke = true;
-      this.spokeAt = this.lastLoud = this.sameSince = performance.now();
-      this.lastHeard = heard;
+      this.turns.took(performance.now(), heard);
       this.set({
         phase: "listening",
         heard: "",
@@ -1384,11 +1239,6 @@ export class Conversation {
         about: null,
       });
     });
-  }
-
-  /** Where the person's words over a reply start: when the sound began, within the last seconds heard. */
-  private wordsFrom(now: number): number {
-    return Math.max(this.overFrom - 300, now - OVER_TAIL_S * 1000);
   }
 
   /** Anur's voice down while the person may be talking, and back up after. */
@@ -1439,11 +1289,10 @@ export class Conversation {
     this.queue = [];
     this.event({ kind: "idle", at: Date.now() });
     // Talking as the reply ended: what they have said so far is kept, and is the start of their turn.
-    const talking = performance.now() - this.ownAt < 1500;
+    const talking = this.turns.talkingOver(performance.now());
     if (talking) {
-      this.keepFrom = this.wordsFrom(performance.now());
-      this.spoke = true;
-      this.spokeAt = this.lastLoud = this.sameSince = performance.now();
+      this.keepFrom = this.turns.wordsFrom(performance.now());
+      this.turns.took(performance.now());
     } else this.record();
     this.idleAt = performance.now();
     const said = this.replyText;
@@ -1452,7 +1301,7 @@ export class Conversation {
     // The reply stays to be read a moment, then the bar is theirs.
     const turn = this.turn;
     setTimeout(() => {
-      if (turn === this.turn && this.state.phase === "listening" && !this.spoke)
+      if (turn === this.turn && this.state.phase === "listening" && !this.turns.spoke)
         this.set({ heard: "", caption: "", settled: 0, about: null });
     }, 2500);
   }
