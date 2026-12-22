@@ -5,6 +5,8 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+## 1.4.0 (2026-12-22)
+
 ### Added
 
 - Phone calls through Twilio (`twilioCalls` from `@heyanurai/voice/node`): each call is a
