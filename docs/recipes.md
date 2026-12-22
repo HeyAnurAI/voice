@@ -579,6 +579,8 @@ calls.connect(socket); // a WebSocket opened at /sound (the ws package's)
   do that a stranger shouldn't: never `claudeCodeAgent()` or another that can change your files.
 - **Ending a call:** the caller hangs up or says "goodbye", nobody speaks for five minutes, or the
   agent calls `call.hangUp()`, which waits for what is being said.
+- **A Twilio trial isn't enough:** trials block a call's live sound (`<Stream>`), and their shared
+  number's requests come unsigned, so they get a 403. It needs an upgraded account and its own number.
 - **How many at once:** eight unless you give `most`; the next hears a busy line.
 - **What leaves the computer:** the call's sound goes through Twilio, as any call to the number does.
 

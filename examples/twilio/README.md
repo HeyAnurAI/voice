@@ -8,6 +8,10 @@ answers. Talking over it stops it, and "goodbye" hangs up.
 
 ## Run it
 
+You need a Twilio account that has been upgraded, with a number of its own. A trial account can't
+do this: Twilio blocks `<Stream>`, a call's live sound, on trials, and says "This is a test call from
+Twilio" instead.
+
 1. `npm install --ignore-scripts`
 2. Give port 8080 an address Twilio can reach over https, through your host or a tunnel.
 3. In Twilio, set your number's incoming calls to `https://<that address>/call`, with `POST`.
