@@ -1,7 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "@heyanurai/voice",
-  "description": "TypeScript library for voice conversations with any agent or LLM: turn-taking, interruptions (barge-in) and streamed spoken replies, in the browser, Electron and Node. Speech models run locally (Moonshine, Parakeet, Phonon, Silero, Smart Turn); Deepgram, OpenAI, ElevenLabs and Cartesia are optional.",
+  "description": "TypeScript library for voice conversations with any agent or LLM: turn-taking, interruptions (barge-in) and streamed spoken replies, in the browser, Electron and Node. Speech runs on local models by default (Moonshine, Parakeet, Phonon, Silero, Smart Turn), or on Deepgram, OpenAI, ElevenLabs or Cartesia with your key.",
   "excludeFolders": ["evals", "scripts", "test", "brand", "dist"],
   "excludeFiles": ["CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md"],
   "rules": [

@@ -574,6 +574,7 @@ calls.connect(socket); // a WebSocket opened at /sound (the ws package's)
 
 [`examples/twilio`](../examples/twilio) is the whole server.
 
+- **It is new:** tried against a stand-in for Twilio, not yet on a real phone line.
 - **Who gets in:** only a request signed with your Auth Token is answered, and each call's sound
   needs a key made for it, good once. But anyone may call the number, so give the agent nothing to
   do that a stranger shouldn't: never `claudeCodeAgent()` or another that can change your files.

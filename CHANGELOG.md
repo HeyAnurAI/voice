@@ -8,7 +8,8 @@ before 1.0, a minor release may change the interface, and says how here.
 ### Added
 
 - Phone calls through Twilio (`twilioCalls` from `@heyanurai/voice/node`): each call is a
-  conversation of its own, greeted, answered and hung up. `examples/twilio` is a whole server.
+  conversation of its own, greeted, answered and hung up. `examples/twilio` is a whole server. New:
+  tried against a stand-in for Twilio, not yet on a real phone line.
 - Several conversations share one engine: each `localEngine(engine)` follows its own person, and
   so does each page given a name (`remoteEngine(call, { microphone })`). `npx voice` does it for
   each tab. `VoiceEngine.microphone()` is the same for your own calls.

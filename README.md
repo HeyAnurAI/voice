@@ -10,8 +10,14 @@
 Add voice to your TypeScript app, as Pipecat does for Python. You give it your agent, anything
 that streams a reply, and it runs the conversation: it listens, knows when the person has finished
 a sentence, starts saying the reply while it's still being written, and stops when they talk over
-it. Every speech model runs on their own computer, so nothing they say leaves it unless your agent
-sends it.
+it.
+
+Speech runs where you choose, and each part can be changed alone:
+
+- **On local models, by default:** free, with no keys. What people say stays on the computer it runs
+  on, unless your agent sends it.
+- **On a service, with your key:** [Deepgram, OpenAI, ElevenLabs or Cartesia](#services-with-your-key)
+  hears or speaks instead.
 
 ```ts
 import { serve } from "@heyanurai/voice/node";
