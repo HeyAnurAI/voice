@@ -5,6 +5,12 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Added
+
+- Phonon speaks on Linux, x64 and ARM64: with glibc 2.35 or newer (Ubuntu 22.04, Debian 12), and
+  AVX2 on x64. Elsewhere on Linux, eSpeak NG still speaks. A voice picked before stays: choose
+  Phonon on the page, or run `npx voice --setup recommended`.
+
 ## 1.3.2 (2026-12-21)
 
 ### Fixed
