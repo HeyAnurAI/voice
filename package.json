@@ -20,6 +20,7 @@
     "onnx",
     "deepgram",
     "elevenlabs",
+    "cartesia",
     "openai",
     "claude-code",
     "typescript",

@@ -5,6 +5,11 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Added
+
+- Cartesia hears and speaks, with your key (`cartesiaHearing`, `cartesiaSpeech`): offered when
+  `CARTESIA_API_KEY` is set, and never chosen by itself.
+
 ## 1.3.2 (2026-12-21)
 
 ### Fixed

@@ -4,7 +4,8 @@ import { wavOf } from "../wavs.ts";
 
 /**
  * Hearing and speaking by a service, with your key: what is said goes to it. Each is offered
- * only when its key is given or set (`OPENAI_API_KEY`, `DEEPGRAM_API_KEY`, `ELEVENLABS_API_KEY`).
+ * only when its key is given or set (`OPENAI_API_KEY`, `DEEPGRAM_API_KEY`, `ELEVENLABS_API_KEY`,
+ * `CARTESIA_API_KEY`).
  * Plain HTTP: no SDK, nothing downloaded.
  */
 export type CloudOptions = {
@@ -79,6 +80,8 @@ const NAMES: Record<string, string> = {
   eleven_flash_v2_5: "Flash v2.5",
   eleven_turbo_v2_5: "Turbo v2.5",
   eleven_multilingual_v2: "Multilingual v2",
+  "ink-whisper": "Ink Whisper",
+  "sonic-3.6": "Sonic 3.6",
 };
 const named = (service: string, model: string) => `${service} ${NAMES[model] ?? model}`;
 
@@ -259,6 +262,133 @@ export function elevenLabsSpeech(o: CloudOptions = {}): SpeakingPart {
   };
 }
 
+const CARTESIA = "https://api.cartesia.ai";
+/** Cartesia keeps each dated version's requests and answers as they were. */
+const cartesiaHeaders = (key: string) => ({
+  authorization: `Bearer ${key}`,
+  "cartesia-version": "2026-08-14",
+});
+
+/** Cartesia's transcription, in English: `ink-whisper` when no model is given (its `ink-2` only streams). */
+export function cartesiaHearing(o: CloudOptions = {}): HearingPart {
+  const key = keyOf(o.apiKey, "CARTESIA_API_KEY", "Cartesia");
+  const model = o.model ?? "ink-whisper";
+  return {
+    ...CLOUD,
+    name: "cartesia-hear",
+    sendsTo: "Cartesia",
+    label: named("Cartesia", model),
+    about: "Sends what you say to Cartesia",
+    licence: "Cartesia's terms",
+    ready: async () => {
+      await answered(
+        await fetch(`${CARTESIA}/voices?limit=1`, { headers: cartesiaHeaders(key()) }),
+        "Cartesia",
+      );
+    },
+    hear: async (pcm) => {
+      const form = new FormData();
+      form.append("model", model);
+      form.append("language", "en");
+      form.append("file", new Blob([wavFrom(pcm)], { type: "audio/wav" }), "said.wav");
+      const res = await answered(
+        await fetch(`${CARTESIA}/stt`, {
+          method: "POST",
+          headers: cartesiaHeaders(key()),
+          body: form,
+        }),
+        "Cartesia",
+      );
+      return ((await res.json()) as { text?: string }).text?.trim() ?? "";
+    },
+  };
+}
+
+type CartesiaVoice = {
+  id: string;
+  name: string;
+  tagline?: string | null;
+  accents?: { accent: string; locale: string; is_native: boolean }[];
+};
+
+/** "British, measured expert": its own English accent, and what Cartesia says it is like. */
+function cartesiaAbout(v: CartesiaVoice): string {
+  const own = v.accents?.find((a) => a.is_native && a.locale.startsWith("en"));
+  const accent = own?.accent.replace(/^general-/, "").replaceAll("-", " ");
+  const about = [accent, v.tagline?.toLowerCase()].filter(Boolean).join(", ");
+  return about.charAt(0).toUpperCase() + about.slice(1);
+}
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/**
+ * Cartesia's speech: `sonic-3.6` when no model is given. Its picker has the account's own voices,
+ * then the first hundred English ones of Cartesia's; any other is given by its id.
+ */
+export function cartesiaSpeech(o: CloudOptions = {}): SpeakingPart {
+  const key = keyOf(o.apiKey, "CARTESIA_API_KEY", "Cartesia");
+  const model = o.model ?? "sonic-3.6";
+  // A voice is picked by name; the service is given its id.
+  let voices: (VoiceInfo & { id: string })[] = [];
+  const listed = async (which: string): Promise<CartesiaVoice[]> => {
+    const res = await answered(
+      await fetch(`${CARTESIA}/voices?limit=100&${which}`, { headers: cartesiaHeaders(key()) }),
+      "Cartesia",
+    );
+    return ((await res.json()) as { data?: CartesiaVoice[] }).data ?? [];
+  };
+  return {
+    ...CLOUD,
+    name: "cartesia-speak",
+    sendsTo: "Cartesia",
+    label: named("Cartesia", model),
+    about: "Sends the replies to Cartesia to be said",
+    licence: "Cartesia's terms",
+    get voices() {
+      return voices.map(({ name, about }) => ({ name, ...(about ? { about } : {}) }));
+    },
+    ready: async () => {
+      const both = await Promise.all([listed("is_owner=true"), listed("language=en")]);
+      const ids = new Set<string>();
+      const names = new Set<string>();
+      const found: typeof voices = [];
+      for (const v of both.flat()) {
+        if (ids.has(v.id)) continue;
+        ids.add(v.id);
+        // Some of its voices share a name, and a voice is picked by it: the later ones say more.
+        let name = v.name;
+        if (names.has(name) && v.tagline) name = `${v.name} (${v.tagline})`;
+        if (names.has(name)) name = `${v.name} (${v.id.slice(0, 8)})`;
+        names.add(name);
+        const about = cartesiaAbout(v);
+        found.push({ id: v.id, name, ...(about ? { about } : {}) });
+      }
+      if (!found.length) throw permanent("Cartesia has no voices for this account.");
+      voices = found;
+    },
+    speak: async (text, { piece, voice }) => {
+      const id =
+        voices.find((v) => v.name === voice)?.id ??
+        (voice && UUID.test(voice) ? voice : voices[0]?.id);
+      if (!id) throw new Error("Cartesia isn't ready: no voice yet.");
+      const res = await answered(
+        await fetch(`${CARTESIA}/tts/bytes`, {
+          method: "POST",
+          headers: { ...cartesiaHeaders(key()), "content-type": "application/json" },
+          body: JSON.stringify({
+            model_id: model,
+            transcript: text,
+            voice: id,
+            output_format: { container: "raw", encoding: "pcm_s16le", sample_rate: 24_000 },
+          }),
+        }),
+        "Cartesia",
+      );
+      piece(await wavPiece(res, 24_000));
+    },
+  };
+}
+
 /** The cloud parts whose keys are set, to offer beside the local ones. */
 export function cloudChoices(env: NodeJS.ProcessEnv = process.env): {
   hear: HearingPart[];
@@ -267,10 +397,12 @@ export function cloudChoices(env: NodeJS.ProcessEnv = process.env): {
   return {
     hear: [
       ...(env.DEEPGRAM_API_KEY ? [deepgramHearing()] : []),
+      ...(env.CARTESIA_API_KEY ? [cartesiaHearing()] : []),
       ...(env.OPENAI_API_KEY ? [openaiHearing()] : []),
     ],
     speak: [
       ...(env.ELEVENLABS_API_KEY ? [elevenLabsSpeech()] : []),
+      ...(env.CARTESIA_API_KEY ? [cartesiaSpeech()] : []),
       ...(env.OPENAI_API_KEY ? [openaiSpeech()] : []),
     ],
   };

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readWav } from "../wavs.ts";
 import {
+  cartesiaHearing,
+  cartesiaSpeech,
   cloudChoices,
   deepgramHearing,
   elevenLabsSpeech,
@@ -61,6 +63,21 @@ describe("cloud hearing", () => {
     expect(form.get("model")).toBe("gpt-4o-transcribe");
     expect(form.get("file")).toBeInstanceOf(Blob);
     expect(header(calls[0], "authorization")).toBe("Bearer oa");
+  });
+
+  it("sends Cartesia the sound as a file, on its dated version", async () => {
+    serviceAnswers({
+      "https://api.cartesia.ai/voices": () => Response.json({ data: [] }),
+      "https://api.cartesia.ai/stt": () => Response.json({ type: "transcript", text: " Stop. " }),
+    });
+    const part = cartesiaHearing({ apiKey: "ca" });
+    await part.ready(ctx);
+    expect(await part.hear(pcm, ctx)).toBe("Stop.");
+    const form = calls.at(-1)?.init?.body as FormData;
+    expect(form.get("model")).toBe("ink-whisper");
+    expect(form.get("file")).toBeInstanceOf(Blob);
+    expect(header(calls.at(-1), "authorization")).toBe("Bearer ca");
+    expect(header(calls.at(-1), "cartesia-version")).toBe("2026-08-14");
   });
 
   it("says a refused key once, as permanent, and a missing one before any call", async () => {
@@ -125,6 +142,47 @@ describe("cloud speaking", () => {
     expect(calls.at(-1)?.url).toContain("/text-to-speech/id-a?");
   });
 
+  it("says a line in the Cartesia voice picked by name or id, the account's own first", async () => {
+    const accents = [{ accent: "general-american", locale: "en-US", is_native: true }];
+    const mine = { id: "id-mine", name: "Mine" };
+    serviceAnswers({
+      "https://api.cartesia.ai/voices?limit=100&is_owner": () => Response.json({ data: [mine] }),
+      "https://api.cartesia.ai/voices?limit=100&language": () =>
+        Response.json({
+          data: [
+            { id: "id-a", name: "Skylar", tagline: "Friendly Guide", accents },
+            { id: "id-b", name: "Skylar", tagline: "Calm Host" },
+            mine,
+          ],
+        }),
+      "https://api.cartesia.ai/tts/bytes": () => raw(2400),
+    });
+    const part = cartesiaSpeech({ apiKey: "ca" });
+    await part.ready(ctx);
+    expect(part.voices).toEqual([
+      { name: "Mine" },
+      { name: "Skylar", about: "American, friendly guide" },
+      { name: "Skylar (Calm Host)", about: "Calm host" },
+    ]);
+    const pieces: Uint8Array[] = [];
+    const saidBy = async (voice: string) => {
+      await part.speak("Hi.", { ...ctx, voice, piece: (w) => pieces.push(w) });
+      return JSON.parse(calls.at(-1)?.init?.body as string) as Record<string, unknown>;
+    };
+    expect(await saidBy("Skylar (Calm Host)")).toMatchObject({
+      model_id: "sonic-3.6",
+      transcript: "Hi.",
+      voice: "id-b",
+    });
+    const said = readWav(pieces[0] as Uint8Array);
+    expect(said.rate).toBe(24_000);
+    expect(said.pcm.length).toBe(2400);
+    // One not in the list goes by its id; an unknown name is the first voice.
+    const other = "db6b0ed5-d5d3-463d-ae85-518a07d3c2b4";
+    expect((await saidBy(other)).voice).toBe(other);
+    expect((await saidBy("Nobody")).voice).toBe("id-mine");
+  });
+
   it("says a line in OpenAI's voice at 24 kHz", async () => {
     serviceAnswers({ "https://api.openai.com/v1/audio/speech": () => raw(2400) });
     const part = openaiSpeech({ apiKey: "oa" });
@@ -144,6 +202,7 @@ describe("cloudChoices", () => {
     };
     expect(names({})).toEqual([]);
     expect(names({ DEEPGRAM_API_KEY: "x" })).toEqual(["deepgram-hear"]);
+    expect(names({ CARTESIA_API_KEY: "x" })).toEqual(["cartesia-hear", "cartesia-speak"]);
     expect(names({ OPENAI_API_KEY: "x", ELEVENLABS_API_KEY: "y" })).toEqual([
       "openai-hear",
       "elevenlabs-speak",
