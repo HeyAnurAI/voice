@@ -3,7 +3,7 @@ import { cloudChoices } from "./models/cloud.ts";
 import { firstOf } from "./first-of.ts";
 import { moonshine } from "./models/moonshine.ts";
 import { parakeet } from "./models/parakeet.ts";
-import { phonon, PTTS_BUILDS } from "./models/phonon.ts";
+import { phonon, whyNoPhononHere } from "./models/phonon.ts";
 import { silero } from "./models/silero.ts";
 import { smartTurn } from "./models/smart-turn.ts";
 import { systemVoice } from "./models/system-voice.ts";
@@ -15,11 +15,11 @@ import type { EngineOptions } from "./engine.ts";
  */
 export type Setup = "recommended" | "smaller" | "lightest";
 
-/** Whether Phonon has a runner for this computer (none on Linux yet). */
-const phononRuns = () => `${process.platform}-${process.arch}` in PTTS_BUILDS;
+/** Whether Phonon runs on this computer: not on an older Linux, or one without glibc (Alpine). */
+const phononRuns = () => whyNoPhononHere() === null;
 
 /**
- * The setups as this computer has them. Where Phonon has no runner, the computer's own voice
+ * The setups as this computer has them. Where Phonon can't run, the computer's own voice
  * speaks in each, so Lightest is Smaller: it is still taken by --setup, but not offered.
  */
 export const SETUPS: readonly { setup: Setup; label: string; about: string; offered: boolean }[] =

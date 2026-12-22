@@ -536,8 +536,10 @@ await engine.close(); // your own engine: lets go of loaded models; the files st
   must follow a click (browsers ask only after one).
 - **"Refused to load the script" (a Content-Security-Policy):** serve
   `@heyanurai/voice/tap.worklet.js` yourself and give its URL as `tapUrl`.
-- **Nothing is said on Linux:** Phonon has no Linux runner yet; give a service with
-  `elevenLabsSpeech()` or `openaiSpeech()`, or your own `SpeakingPart`.
+- **Nothing is said on Linux:** Phonon needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12), and
+  AVX2 on x64. Without them `defaultEngine()` speaks with eSpeak NG, which has to be installed
+  (`apt install espeak-ng`); or give a service with `elevenLabsSpeech()` or `openaiSpeech()`.
+  In a slim container, Phonon also needs `ca-certificates` to fetch its model.
 - **`Cannot find module 'onnxruntime-node'`:** install it beside the package; it is a peer.
 - **Replies are cut off when someone coughs:** raise `turnTaking.pauseMs`, add the words to
   `turnTaking.backchannels`, or give `detect: silero()` so noise isn't taken for a voice.
