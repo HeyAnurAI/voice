@@ -28,9 +28,9 @@ real models (`VOICE_DIR`, or the shared folder), and prints each number beside
 `pnpm eval --save` keeps the numbers as the new baseline: do it in the change that moves them,
 and say why in its description. The recordings are ElevenLabs' stock voices (Sarah, George,
 Charlie, Lily), made with `voice wavs`; each folder's `set.json` says what each clip is and
-what should happen. A new rule for the conversation is mirrored in `scripts/turn-bench.ts`,
-marked `current`, as that replay is what `pnpm eval` runs. For how quickly it answers end to end,
-with an agent, see `scripts/latency` (it needs Ollama).
+what should happen. The replay (`scripts/turn-bench.ts`) runs the conversation's own
+turn-taking, `src/turn-taking.ts`: change a rule there, and `pnpm eval` measures it. For how
+quickly it answers end to end, with an agent, see `scripts/latency` (it needs Ollama).
 
 The public interface rarely changes: give a function an options object rather than another
 argument, add an option rather than change one, and `set…(value)` rather than a toggle.

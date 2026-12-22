@@ -1,7 +1,7 @@
 /**
  * Plays recorded turns through the turn-taking as a conversation runs it, on a clock of its
  * own: the voice detector given the microphone 96 ms at a time, captions as they are heard,
- * the turn heard ahead once the sound drops, and the rule that ends the turn (turn-end.ts).
+ * the turn heard ahead once the sound drops, and the conversation's own rules (turn-taking.ts).
  * Each model's answer lands as long after it was asked as the model took here. Then it says
  * how long each turn took to close after the last word, and which closed while the person
  * was still going.
@@ -16,22 +16,9 @@
  */
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { Heard } from "../src/heard.ts";
-import {
-  ASK_MS,
-  BEFORE_MS,
-  BEGUN_MS,
-  CAPTION_MS,
-  DROPPED_MS,
-  MID_MS,
-  PAUSE_MS,
-  STILL_MS,
-  SURE,
-  TICK_MS,
-  VOICELESS_MS,
-  turnWait,
-} from "../src/turn-end.ts";
-import { words } from "../src/text.ts";
+import { said } from "../src/text.ts";
+import { TICK_MS } from "../src/turn-end.ts";
+import { TurnTaking, type Verdict } from "../src/turn-taking.ts";
 import { silero } from "../src/node/models/silero.ts";
 import { parakeet } from "../src/node/models/parakeet.ts";
 import { moonshine } from "../src/node/models/moonshine.ts";
@@ -144,13 +131,11 @@ type Method = {
   /** The rule the conversation has now: the one `pnpm eval` replays. */
   current?: boolean;
   name: string;
-  askMs: number | null;
+  /** Whether Smart Turn is asked; the pause alone decides when not. */
+  asks: boolean;
+  /** Another wait to try beside the conversation's (`TurnTakingOptions`). */
   midMs?: number;
   holdBelow?: number;
-  hearsFirst?: boolean;
-  hearsWithAsk?: boolean;
-  /** Not closed early on a hearing of nothing (since 1.1.1). */
-  notOnEmpty?: boolean;
 };
 type Result = { closedAt: number; heard: string; sure: number | null | undefined };
 
@@ -166,28 +151,16 @@ async function play(clip: Clip, method: Method): Promise<Result> {
 
   const events: { at: number; run: () => void }[] = [];
   const later = (when: number, run: () => void) => events.push({ at: when, run });
-  const heardBy = new Heard();
+  const turns = new TurnTaking({
+    ...(method.midMs !== undefined ? { midMs: method.midMs } : {}),
+    ...(method.holdBelow !== undefined ? { holdBelow: method.holdBelow } : {}),
+  });
+  let verdict: Verdict | null = null;
   const listener = vad.listener(at);
   let framesTaken = 0;
   const waiting: number[] = [];
   let asking = false;
   let given = 0;
-
-  let floor = 0.008;
-  let spoke = false;
-  let spokeAt = 0;
-  let loudFor = 0;
-  let lastLoud = 0;
-  let lastHeard = "";
-  let sameSince = 0;
-  let captioning = false;
-  let lastCaption = 0;
-  let early: { at: number; done?: boolean; text?: string } | null = null;
-  let verdict: { at: number; sure: number | null | undefined } | null = null;
-  const heardNow = (text: string, now: number) => {
-    if (words(text).join(" ") !== words(lastHeard).join(" ")) sameSince = now;
-    lastHeard = text;
-  };
 
   for (let now = 0; now < ms; now += TICK_MS) {
     events.sort((a, b) => a.at - b.at);
@@ -207,40 +180,17 @@ async function play(clip: Clip, method: Method): Promise<Result> {
       const took = performance.now() - t;
       later(now + took, () => {
         asking = false;
-        heardBy.add(frames, sureOf, now + took);
+        turns.heardBy.add(frames, sureOf, now + took);
       });
     }
     let sum = 0;
     for (let i = Math.max(0, captured - 336); i < captured; i++) sum += (sound[i] ?? 0) ** 2;
     const level = Math.sqrt(sum / 336);
-    if (level < floor) floor = floor * 0.5 + level * 0.5;
-    else if (level < floor * 4) floor += (level - floor) * 0.004;
-    const loudNow = level > Math.max(0.01, floor * 2.2);
-    const told = heardBy.answering(now);
-    const loud = !spoke
-      ? told
-        ? heardBy.begun(now)
-        : loudNow
-      : heardBy.answering(now, 3000)
-        ? (loudNow && heardBy.voiceless(spokeAt) < VOICELESS_MS) || heardBy.voiceWithin(now, 200)
-        : loudNow;
-    if (loud) {
-      loudFor += TICK_MS;
-      lastLoud = now;
-      if (loudFor >= BEGUN_MS && !spoke) {
-        spoke = true;
-        spokeAt = now;
-      }
-    } else if (!spoke) loudFor = 0;
-    if (!spoke) continue;
-    const upTo = captured;
-    if (method.askMs !== null && now - lastLoud > method.askMs && verdict?.at !== lastLoud) {
-      const one: { at: number; sure: number | null | undefined } = {
-        at: lastLoud,
-        sure: undefined,
-      };
+    const next = turns.listen({ level, now, asks: method.asks });
+    if (next.ask) {
+      const one = next.ask.verdict;
       verdict = one;
-      const take = Math.min(given, Math.round(((now - spokeAt + BEFORE_MS) / 1000) * RATE));
+      const take = Math.min(given, Math.round((next.ask.ms / 1000) * RATE));
       const { value, ms: took } = await timed(
         `end:${clip.voice}/${clip.id}:${String(given)}:${String(take)}`,
         () => ending.finished(sound.slice(given - take, given), at),
@@ -249,80 +199,42 @@ async function play(clip: Clip, method: Method): Promise<Result> {
         one.sure = value;
       });
     }
-    const verdictNow = verdict?.at === lastLoud ? verdict.sure : undefined;
-    const soundsFinished = method.hearsFirst === true && verdictNow != null && verdictNow >= SURE;
-    // Since 1.1.1 the turn's hearing starts with the question to Smart Turn, not after its answer.
-    const asked = method.hearsWithAsk === true && verdict?.at === lastLoud;
-    if ((now - lastLoud > DROPPED_MS || soundsFinished || asked) && early?.at !== lastLoud) {
-      const one: { at: number; done?: boolean; text?: string } = { at: lastLoud };
-      early = one;
-      const { value, ms: took } = await timed(`turn:${clip.voice}/${clip.id}:${String(upTo)}`, () =>
-        hearVoice(sure, sound.slice(0, upTo)).catch(() => ""),
+    if (next.hear) {
+      const one = next.hear;
+      const { value, ms: took } = await timed(
+        `turn:${clip.voice}/${clip.id}:${String(captured)}`,
+        () => hearVoice(sure, sound.slice(0, captured)).catch(() => ""),
       );
       later(now + took, () => {
-        one.done = true;
         one.text = value;
-        if (early === one && value) heardNow(value, now + took);
+        if (turns.isLatest(one) && value) turns.heard(value, now + took);
       });
     }
-    const still = lastHeard !== "" && now - sameSince > STILL_MS;
-    const wait = turnWait({
-      pauseMs: PAUSE_MS,
-      heard: lastHeard,
-      // Before 0.3.1 a finished sound closed the turn on the words heard so far.
-      heardAll:
-        method.hearsFirst === true
-          ? early?.at === lastLoud &&
-            early.done === true &&
-            (method.notOnEmpty !== true || (early.text ?? "").trim() !== "")
-          : true,
-      ...(method.midMs !== undefined ? { midMs: method.midMs } : {}),
-      ...(method.holdBelow !== undefined ? { holdBelow: method.holdBelow } : {}),
-      sure: method.askMs === null ? null : verdict?.at === lastLoud ? verdict.sure : undefined,
-    });
-    if (
-      now - lastLoud > wait ||
-      (still && now - lastLoud > wait) ||
-      (still && now - sameSince > STILL_MS + MID_MS)
-    )
+    if (next.then === "end")
       return {
         closedAt: now - LEAD_S * 1000,
-        heard: lastHeard,
-        sure: verdict?.at === lastLoud ? verdict.sure : undefined,
+        heard: turns.lastHeard,
+        sure: verdict?.at === turns.lastLoud ? verdict.sure : undefined,
       };
-    if (!captioning && now - lastLoud < DROPPED_MS && now - lastCaption > CAPTION_MS) {
-      captioning = true;
-      lastCaption = now;
+    if (next.then === "caption" || next.then === "glimpse") {
+      const glimpse = next.then === "glimpse";
       const { value, ms: took } = await timed(
-        `caption:${clip.voice}/${clip.id}:${String(upTo)}`,
-        () => hearVoice(quick, sound.slice(0, upTo)).catch(() => ""),
+        `caption:${clip.voice}/${clip.id}:${String(captured)}`,
+        () => hearVoice(quick, sound.slice(0, captured)).catch(() => ""),
       );
       later(now + took, () => {
-        captioning = false;
-        if (value) heardNow(value, now + took);
+        turns.captioned();
+        if (!glimpse && value) turns.caption(value, now + took);
+        else if (glimpse && !turns.spoke && said(value).length) turns.glimpsed(now + took);
       });
     }
   }
-  return { closedAt: Infinity, heard: lastHeard, sure: undefined };
+  return { closedAt: Infinity, heard: turns.lastHeard, sure: undefined };
 }
 
 const methods: Method[] = [
-  { name: "pause (before Smart Turn)", askMs: null },
-  {
-    name: "Smart Turn, hearing after its answer (1.1.0)",
-    askMs: 80,
-    holdBelow: 0.1,
-    hearsFirst: true,
-  },
-  {
-    name: "Smart Turn asked at 80 ms, hearing with it",
-    askMs: ASK_MS,
-    holdBelow: 0.1,
-    hearsFirst: true,
-    hearsWithAsk: true,
-    notOnEmpty: true,
-    current: true,
-  },
+  { name: "the pause alone", asks: false },
+  { name: "the conversation's rules", asks: true, current: true },
 ].filter((m: Method) => !flag("--current") || m.current === true);
 const rows: Record<string, unknown>[] = [];
 for (const clip of clips) {
