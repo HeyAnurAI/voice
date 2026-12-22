@@ -23,7 +23,8 @@ real models (`VOICE_DIR`, or the shared folder), and prints each number beside
 
 - how soon a turn ends after the last word, and how often it is waited on over 2 s;
 - how many lines with a pause mid-thought are cut off at the pause, by where the pause falls;
-- which phrases said over a reply stop it ("wait, go back") or wrongly do ("mm-hm", "I see").
+- which phrases said over a reply stop it ("wait, go back") or wrongly do ("mm-hm", "I see");
+- how many short lines ("no", "stop") go unnoticed after a long quiet, as recorded and by phone.
 
 `pnpm eval --save` keeps the numbers as the new baseline: do it in the change that moves them,
 and say why in its description. The recordings are ElevenLabs' stock voices (Sarah, George,

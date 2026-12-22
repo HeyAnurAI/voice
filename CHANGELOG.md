@@ -15,6 +15,11 @@ before 1.0, a minor release may change the interface, and says how here.
   AVX2 on x64. Elsewhere on Linux, eSpeak NG still speaks. A voice picked before stays: choose
   Phonon on the page, or run `npx voice --setup recommended`.
 
+### Fixed
+
+- A short word after a long quiet, or with music on, is noticed: "no" or "stop" could go unheard,
+  most of all at a phone's quality. The voice detector's memory is cleared while nobody speaks.
+
 ## 1.3.2 (2026-12-21)
 
 ### Fixed
