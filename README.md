@@ -338,7 +338,9 @@ engine.voices(); // the speaking part's voices, for a picker
 ```
 
 A page reaches all of this through `remoteEngine(call)`: `status()`, `models()`,
-`choose(role, name)` and `voices()`.
+`choose(role, name)` and `voices()`. Where several pages talk to one engine at once, each gives its
+microphone a name of its own, so their sound isn't mixed:
+`remoteEngine(call, { microphone: crypto.randomUUID() })`.
 
 ### Parts
 

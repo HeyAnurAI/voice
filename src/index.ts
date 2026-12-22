@@ -28,6 +28,7 @@ export {
   type EngineCall,
   type EngineWire,
   type RemoteEngine,
+  type RemoteEngineOptions,
 } from "./remote.ts";
 export type {
   Download,

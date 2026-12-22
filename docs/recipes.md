@@ -518,10 +518,10 @@ import { Conversation } from "@heyanurai/voice";
 import { defaultEngine, localEngine, StreamAudio } from "@heyanurai/voice/node";
 import type { WebSocket } from "ws";
 
-export async function talk(socket: WebSocket) {
-  const engine = defaultEngine();
-  await engine.setOn(true); // the models are fetched the first time
+const engine = defaultEngine();
+await engine.setOn(true); // the models are fetched the first time
 
+export async function talk(socket: WebSocket) {
   const audio = new StreamAudio({
     send: (pcm) => socket.send(Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength)),
     // Talked over: the other end drops what it was sent and hasn't played yet.
@@ -535,17 +535,18 @@ export async function talk(socket: WebSocket) {
   socket.on("message", (data: Buffer) =>
     audio.receive(new Int16Array(new Uint8Array(data).buffer)),
   );
-  socket.on("close", () => {
-    conversation.stop();
-    void engine.close();
-  });
+  socket.on("close", () => conversation.stop());
   await conversation.start();
 }
 ```
 
 What comes in should have no echo of what goes out: a page's microphone has it taken out by the
-browser, and here nothing does. An engine keeps one microphone's sound, so for now each
-conversation needs an engine of its own, with its own copy of the models in memory.
+browser, and here nothing does.
+
+One engine serves them all: each `localEngine(engine)` follows its own person, and the loaded
+models (about 1.5 GB in memory) are shared. On an Apple M4, with eight conversations going, each
+person saying a line every six seconds or so, a reply began about 0.8 s after the last word,
+against 0.6 s with one to four; with sixteen it was 2.8 s.
 
 ## Download progress and errors
 

@@ -1,5 +1,6 @@
 import type { EngineStatus, Models, Role, VoiceInfo } from "../catalog.ts";
 import type { VoiceEngine } from "./engine.ts";
+import type { Microphone } from "./microphone.ts";
 
 /**
  * The engine's calls as a page makes them, over whatever carries them: an app's IPC,
@@ -23,7 +24,32 @@ export function pcmFrom(base64: string): Float32Array {
   return sound;
 }
 
+/** How many microphones are followed at once: past it, the one longest unheard is let go of. */
+const MOST = 64;
+
+/** Each page's microphone by the name it gives; the engine's own for a page that gives none. */
+function microphones() {
+  let of: VoiceEngine | null = null;
+  const named = new Map<string, Microphone>();
+  return (
+    engine: VoiceEngine,
+    name: string | undefined,
+  ): Pick<Microphone, "listen" | "finished"> => {
+    if (!name) return engine;
+    // Another engine since: its models aren't the old one's.
+    if (of !== engine) named.clear();
+    of = engine;
+    const mic = named.get(name) ?? engine.microphone();
+    named.delete(name);
+    named.set(name, mic);
+    const [oldest] = named.keys();
+    if (named.size > MOST && oldest !== undefined) named.delete(oldest);
+    return mic;
+  };
+}
+
 export function engineCalls(voice: () => VoiceEngine | null) {
+  const microphone = microphones();
   return {
     status: async (): Promise<EngineStatus> => (await voice()?.status()) ?? OFF,
     set: async ({ on }: { on: boolean }): Promise<EngineStatus> => {
@@ -39,14 +65,23 @@ export function engineCalls(voice: () => VoiceEngine | null) {
       if (!v) return { text: "" };
       return { text: await v.hear(pcmFrom(pcm), { turn: turn === true }).catch(() => "") };
     },
-    listen: async ({ pcm, fresh }: { pcm: string; fresh?: boolean | undefined }) => {
+    listen: async ({
+      pcm,
+      fresh,
+      microphone: name,
+    }: {
+      pcm: string;
+      fresh?: boolean | undefined;
+      microphone?: string | undefined;
+    }) => {
       const v = voice();
       if (!v) return { sure: null };
-      return { sure: await v.listen(pcmFrom(pcm), { fresh: fresh === true }) };
+      return { sure: await microphone(v, name).listen(pcmFrom(pcm), { fresh: fresh === true }) };
     },
-    finished: async ({ ms }: { ms: number }) => ({
-      sure: (await voice()?.finished({ ms })) ?? null,
-    }),
+    finished: async ({ ms, microphone: name }: { ms: number; microphone?: string | undefined }) => {
+      const v = voice();
+      return { sure: v ? await microphone(v, name).finished({ ms }) : null };
+    },
     models: async (): Promise<Models | null> => (await voice()?.models()) ?? null,
     choose: async ({ role, name }: { role: Role; name: string | null }): Promise<Models | null> => {
       await voice()?.choose(role, name);

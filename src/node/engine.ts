@@ -17,10 +17,9 @@ import {
   type DetectingPart,
   type EndingPart,
   type HearingPart,
-  type Listener,
   type SpeakingPart,
 } from "./parts.ts";
-import { RATE } from "../audio.ts";
+import { Microphone } from "./microphone.ts";
 
 /** The folder inside the voice folder noting which apps have voice on, one empty file each. */
 const USERS = ".on";
@@ -50,8 +49,6 @@ function why(e: unknown): string {
   const cause = e instanceof Error && e.cause instanceof Error ? e.cause.message : "";
   return cause && !message.includes(cause) ? `${message}: ${cause}` : message;
 }
-/** The open microphone kept for telling whether a turn is over: Smart Turn hears eight seconds. */
-const KEPT = 8 * RATE;
 /** Roles that may be left empty. */
 const OPTIONAL = new Set<Role>(["hearTurn", "detect", "endTurn"]);
 export type { EngineStatus, Models, PartState, Role, RoleModels };
@@ -253,7 +250,6 @@ export class VoiceEngine {
     } else {
       this.speech = (part as DetectingPart | null) ?? undefined;
       this.speechReady = false;
-      this.live = null;
     }
   }
 
@@ -303,11 +299,10 @@ export class VoiceEngine {
   }
   private speechReady = false;
   private endingReady = false;
-  /** The open microphone's last eight seconds, as `listen` was given it, and how much of it there is. */
-  private kept = new Float32Array(KEPT);
-  private keptFor = 0;
-  /** The open microphone's listener: one, kept while its sound keeps coming. */
-  private live: Listener | null = null;
+  /** Moved on by `close`, so every microphone forgets what it heard. */
+  private runs = 0;
+  /** The one microphone of `listen` and `finished`, for an engine with one conversation. */
+  private readonly mic = this.microphone();
 
   /** Why each role's part isn't ready, where getting it ready failed. */
   private failed: Partial<Record<Role, string>> = {};
@@ -418,8 +413,7 @@ export class VoiceEngine {
     this.now = { hear: "none", speak: "none", turn: "none" };
     this.speechReady = false;
     this.endingReady = false;
-    this.live = null;
-    this.keptFor = 0;
+    this.runs += 1;
     for (const part of this.everyPart()) await part.close?.().catch(() => undefined);
   }
 
@@ -554,38 +548,32 @@ export class VoiceEngine {
   }
 
   /**
+   * A microphone of its own, for each of several conversations on this engine: its `listen` and
+   * `finished` follow only its own sound. The loaded models are shared.
+   */
+  microphone(): Microphone {
+    return new Microphone(() => ({
+      dir: this.dir,
+      run: this.runs,
+      detect: (this.speechReady ? this.speech : null) ?? null,
+      ending: (this.endingReady ? this.ending : null) ?? null,
+    }));
+  }
+
+  /**
    * How sure each 32 ms of the open microphone is a voice; null when that can't be told.
    * `fresh` is a microphone just opened: nothing heard before belongs to it.
    */
-  async listen(
-    pcm: Float32Array,
-    { fresh = false }: { fresh?: boolean } = {},
-  ): Promise<number[] | null> {
-    this.keep(pcm, fresh);
-    if (!this.speech || !this.speechReady) return null;
-    if (fresh || !this.live) this.live = this.speech.listener({ dir: this.dir });
-    return this.live(pcm).catch(() => null);
-  }
-
-  /** The open microphone's sound kept, for `finished`: the last eight seconds of it. */
-  private keep(pcm: Float32Array, fresh: boolean): void {
-    if (fresh) this.keptFor = 0;
-    const take = pcm.subarray(Math.max(0, pcm.length - KEPT));
-    this.kept.copyWithin(0, take.length);
-    this.kept.set(take, KEPT - take.length);
-    this.keptFor = Math.min(KEPT, this.keptFor + take.length);
+  listen(pcm: Float32Array, options: { fresh?: boolean } = {}): Promise<number[] | null> {
+    return this.mic.listen(pcm, options);
   }
 
   /**
    * How sure it is (0 to 1) that the person has finished, by the sound of the open microphone's
    * last `ms` as `listen` was given it: the turn so far. Null when that can't be told.
    */
-  async finished({ ms }: { ms: number }): Promise<number | null> {
-    const part = this.ending;
-    if (!part || !this.endingReady || this.keptFor === 0) return null;
-    const take = Math.min(this.keptFor, Math.max(0, Math.round((ms / 1000) * RATE)));
-    if (!take) return null;
-    return part.finished(this.kept.slice(KEPT - take), { dir: this.dir }).catch(() => null);
+  finished(options: { ms: number }): Promise<number | null> {
+    return this.mic.finished(options);
   }
 
   /** Voice mode was started: the models that hear are loaded now, not at the first words. */

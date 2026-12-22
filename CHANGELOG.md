@@ -7,6 +7,9 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ### Added
 
+- Several conversations share one engine: each `localEngine(engine)` follows its own person, and
+  so does each page given a name (`remoteEngine(call, { microphone })`). `npx voice` does it for
+  each tab. `VoiceEngine.microphone()` is the same for your own calls.
 - Cartesia hears and speaks, with your key (`cartesiaHearing`, `cartesiaSpeech`): offered when
   `CARTESIA_API_KEY` is set, and never chosen by itself.
 - A conversation runs in Node, on sound from anywhere (`audio`, with `StreamAudio` and

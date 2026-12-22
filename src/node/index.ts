@@ -37,6 +37,7 @@ export {
   type CloudOptions,
 } from "./models/cloud.ts";
 export { SETUPS, setupBytes, type PartsOptions, type Setup } from "./setups.ts";
+export type { Microphone } from "./microphone.ts";
 export { engineCalls } from "./calls.ts";
 export { localEngine } from "./local-engine.ts";
 export { StreamAudio, type StreamAudioOptions } from "./stream-audio.ts";
