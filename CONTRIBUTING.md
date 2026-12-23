@@ -2,6 +2,7 @@
 
 ```sh
 pnpm install
+pnpm dev           # the talk page, rebuilt and restarted when src changes; takes the CLI's options
 pnpm test          # builds, type-checks, and runs the rules, the engine and the server
 pnpm test:browser  # conversations in headless Chromium with a fake microphone
 pnpm test:e2e      # builds the package and talks to its console

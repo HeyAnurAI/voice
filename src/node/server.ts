@@ -136,7 +136,7 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
 
   const server = createServer();
   // This run's key, and the answers under way, so closing stops them.
-  const key = randomBytes(18).toString("base64url");
+  const key = devKey() ?? randomBytes(18).toString("base64url");
   const answering = new Set<AbortController>();
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -377,6 +377,13 @@ export async function serve(options: ServeOptions = {}): Promise<VoiceServer> {
 const COOKIE = "voice-key";
 const LOCKED =
   "This needs the address voice printed when it started: it carries a key, so only you can talk to it.";
+
+/** The key `pnpm dev` keeps across its restarts; taken out of the environment, which agents get. */
+function devKey(): string | undefined {
+  const key = process.env.VOICE_DEV_KEY;
+  delete process.env.VOICE_DEV_KEY;
+  return key && key.length >= 24 ? key : undefined;
+}
 
 /** The key in the page's cookie. */
 function cookieOf(req: IncomingMessage): string | null {
