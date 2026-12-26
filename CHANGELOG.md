@@ -5,6 +5,8 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+## 1.5.0 (2026-12-26)
+
 ### Added
 
 - Speak in voices of your own: `phonon({ voices: [{ name, file }] })` takes Phonon voice files, made

@@ -1,6 +1,6 @@
 {
   "name": "@heyanurai/voice",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "type": "module",
   "description": "Add voice conversations to your TypeScript app, as Pipecat does for Python: turn-taking, interruptions and spoken replies handled for you. Speech runs on local models by default, or on Deepgram, OpenAI, ElevenLabs or Cartesia with your key.",
   "keywords": [
