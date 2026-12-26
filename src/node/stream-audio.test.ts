@@ -27,7 +27,44 @@ describe("sound at another rate", () => {
   });
 });
 
+describe("sound at another rate, a piece at a time", () => {
+  it("is the same as all at once, with no seams", () => {
+    const all = Float32Array.from(tone(400, 700, 24_000), (v) => v / 32768);
+    const parts: number[] = [];
+    for (const end of [3000, 3001, 7777, all.length])
+      parts.push(
+        ...resampled(all.subarray(0, end), 24_000, RATE, {
+          start: parts.length,
+          more: end < all.length,
+        }),
+      );
+    expect(parts).toEqual([...resampled(all, 24_000, RATE)]);
+  });
+});
+
 describe("sound with no page", () => {
+  it("plays a sound as it is made, waiting where the rest is late, and loses none of it", async () => {
+    const sent: { at: number; pcm: Int16Array }[] = [];
+    const audio = new StreamAudio({ send: (pcm) => sent.push({ at: performance.now(), pcm }) });
+    await audio.open();
+    const wavs = (async function* () {
+      yield wav(tone(200, 220, 24_000), 24_000);
+      await wait(450);
+      yield wav(tone(200, 220, 24_000), 24_000);
+    })();
+    const clip = await audio.clipStream(wavs, { ms: 1000 });
+    if (!clip) throw new Error("no clip");
+    const from = performance.now();
+    await new Promise<void>((ended) => {
+      expect(audio.play(clip, { ended })?.part()).toBeLessThan(0.1);
+      expect(sent.length).toBeGreaterThan(0);
+    });
+    expect(performance.now() - from).toBeGreaterThan(600);
+    expect(sent).toHaveLength(20);
+    expect(sent.every((s) => peak(s.pcm) > 5000)).toBe(true);
+    expect(clip.ms).toBeCloseTo(400, 0);
+  });
+
   it("records what it receives from each start, in whole frames for the detector", async () => {
     const audio = new StreamAudio({ send: () => undefined });
     audio.receive(tone(100));
@@ -186,5 +223,59 @@ describe("a conversation in Node", () => {
     expect(c.kinds()).toContain("interrupted");
     expect(c.sent.length).toBe(sent);
     c.end();
+  });
+});
+
+describe("a reply said as it is made", () => {
+  /** A conversation whose engine makes each text's sound in three pieces, 150 ms apart. */
+  async function reply(agent: () => AsyncGenerator<string>) {
+    const said: string[] = [];
+    let first = 0;
+    const audio = new StreamAudio({ send: () => (first ||= performance.now()) });
+    const conversation = new Conversation({
+      engine: {
+        hear: () => Promise.resolve(""),
+        speak: () => Promise.reject(new Error("asked for the whole")),
+        async *speakStream(text) {
+          said.push(text);
+          for (let i = 0; i < 3; i++) {
+            yield wav(tone(200));
+            await wait(150);
+          }
+        },
+      },
+      agent,
+      audio,
+      fillers: false,
+    });
+    await conversation.start();
+    const from = performance.now();
+    await conversation.send("go");
+    while (conversation.get().phase !== "listening") await wait(20);
+    const { caption } = conversation.get();
+    conversation.stop();
+    return { said, caption, firstMs: first - from };
+  }
+
+  it("starts with the first of its sound, not the last", async () => {
+    const { said, firstMs } = await reply(async function* () {
+      yield "All of it at once.";
+      await Promise.resolve();
+    });
+    expect(said).toEqual(["All of it at once."]);
+    expect(firstMs).toBeLessThan(250);
+  });
+
+  it("starts a long sentence before it is written, its words apart and none lost", async () => {
+    const text = "I'm sorry, I can't check the goal section today. It isn't here.";
+    const { said, caption } = await reply(async function* () {
+      for (const word of text.split(/(?<= )/)) {
+        yield word;
+        await wait(40);
+      }
+    });
+    expect(said[0]).toBe("I'm sorry,");
+    expect(said.join(" ")).toBe(text);
+    expect(caption).toBe(text);
   });
 });

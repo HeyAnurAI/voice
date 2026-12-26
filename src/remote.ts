@@ -15,7 +15,14 @@ export type EngineWire = {
     answer: { sure: number[] | null };
   };
   finished: { args: { ms: number; microphone?: string }; answer: { sure: number | null } };
-  speak: { args: { text: string; voice?: string }; answer: { wav: string | null } };
+  /**
+   * With `stream`, the first of the sound, and in `more` a name for the rest: asked for by it, a
+   * piece at a time, until an answer has none.
+   */
+  speak: {
+    args: { text: string; voice?: string; stream?: boolean; more?: string };
+    answer: { wav: string | null; more?: string };
+  };
   status: { args: Record<string, never>; answer: EngineStatus };
   models: { args: Record<string, never>; answer: Models | null };
   choose: { args: { role: Role; name: string | null }; answer: Models | null };
@@ -63,6 +70,14 @@ export function remoteEngine(call: EngineCall, options: RemoteEngineOptions = {}
     speak: async (text, { voice }) => {
       const { wav } = await call("speak", { text, ...(voice ? { voice } : {}) });
       return wav ? bytesOf(wav).buffer : null;
+    },
+    async *speakStream(text, { voice }) {
+      let { wav, more } = await call("speak", { text, stream: true, ...(voice ? { voice } : {}) });
+      if (wav) yield bytesOf(wav).buffer;
+      while (more) {
+        ({ wav, more } = await call("speak", { text: "", more }));
+        if (wav) yield bytesOf(wav).buffer;
+      }
     },
   };
 }

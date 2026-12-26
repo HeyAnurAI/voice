@@ -5,6 +5,30 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Added
+
+- Speak in voices of your own: `phonon({ voices: [{ name, file }] })` takes Phonon voice files, made
+  from recordings, and offers them first in the picker. One whose file is missing or broken has an
+  `error` in `engine.voices()`, and never speaks as another voice. See "Speak in your own voice" in
+  the recipes.
+- A sentence is said while it is still being made: `Engine.speakStream` and
+  `ConversationAudio.clipStream`, both optional, and `stream` for a `SpeakingPart` and
+  `VoiceEngine.speak`. `remoteEngine` and `localEngine` have it. The `speak` call takes `stream`
+  and `more`, and answers with `more`: an app that checks its calls' arguments or answers must let
+  these through. One that drops `stream` works as before.
+
+### Changed
+
+- Phonon stays loaded while voice is on, so a sentence starts about 0.1 to 0.2 s sooner. It
+  fetches 7 MB more and holds about 350 MB of memory; `close()` lets go of it.
+- A long first sentence is started before it is written: at a comma after two words ("I'm sorry,"),
+  or before "because", "but", "since" or "so" after eight. The rest follows after a short breath.
+
+### Fixed
+
+- Words no longer run together after a reply's first sentence or clause when the agent's text comes
+  in pieces that end in a space ("Theemail").
+
 ## 1.4.0 (2026-12-22)
 
 ### Added

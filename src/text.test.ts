@@ -36,6 +36,23 @@ describe("a conversation's words", () => {
     expect(firstClause("It costs about 1,000 dollars a")).toBeNull();
   });
 
+  it("starts a long first sentence at a short comma, or before a joining word", () => {
+    expect(firstClause("I'm sorry, I can't fact-check")).toEqual({
+      clause: "I'm sorry,",
+      rest: "I can't fact-check",
+    });
+    const long = "The plan has three open risks that nobody owns yet";
+    expect(firstClause(`${long} because the`)).toEqual({ clause: long, rest: "because the" });
+    expect(firstClause(`${long} so they wait`)?.clause).toBe(long);
+    // The earlier break is the one.
+    expect(firstClause(`On Monday, ${long} because the`)?.clause).toBe("On Monday,");
+    // The word after it hasn't begun; too few words before it; no clause of its own.
+    expect(firstClause(`${long} because`)).toBeNull();
+    expect(firstClause("It moved because the team did")).toBeNull();
+    expect(firstClause("I think that this one is really not so good after all")).toBeNull();
+    expect(firstClause("As far as I can see it is nothing but a small delay")).toBeNull();
+  });
+
   it("speaks a reply's words, not its Markdown, code or emoji", () => {
     expect(spokenText("Assets ⇉ and the cut ✋ ◐")).toBe("Assets and the cut");
     expect(spokenText("**Done.** See [the doc](https://x.y) 🎉\n```js\nconst a = 1\n```")).toBe(

@@ -61,7 +61,7 @@ doesn't use, and the npm warning about it.
   says back what it heard. `--agent "<command>"` adds any other: each line goes to its stdin, and
   what it prints is said as it comes (`ollama run llama3`, your own script).
 - **What hears and speaks:** pick the models and the voice on the page. The first run fetches
-  them (about 820 MB with every model; a smaller setup is offered the first time) and shows how
+  them (about 830 MB with every model; a smaller setup is offered the first time) and shows how
   far along it is.
 - **What you see:** the conversation with each reply's latency, a metrics tab, and every event.
 - **Where it runs:** agents run as their own command-line tools in the folder you start `voice`
@@ -364,7 +364,7 @@ sound). Each says how it gets ready
 | `appleSpeech()` | macOS 26's SpeechTranscriber | none   | macOS      |
 | `moonshine()`   | Moonshine base               | 63 MB  | MIT        |
 | `parakeet()`    | NVIDIA Parakeet TDT 0.6B v3  | 670 MB | CC-BY-4.0  |
-| `phonon()`      | Phonon 31M, through `ptts`   | 74 MB  | Apache 2.0 |
+| `phonon()`      | Phonon 31M, through `ptts`   | 81 MB  | Apache 2.0 |
 | `silero()`      | Silero VAD                   | 2 MB   | MIT        |
 | `smartTurn()`   | Pipecat's Smart Turn v3.2    | 9 MB   | BSD-2      |
 
@@ -373,6 +373,16 @@ The models are fetched from their makers at first use, never bundled. `appleSpee
 tools; give it a built one with `appleSpeech({ program })`. The ONNX models take
 `{ runtime }`, another ONNX runtime's name or path. `firstOf([appleSpeech(), moonshine()])`
 hears with the first that gets ready here, and never fetches the others.
+
+`phonon({ voices: [{ name: "Me", file: "voices/me.safetensors" }] })` speaks in voices of your own,
+as many as you give, still on this computer. They come first in the picker, ahead of its 25. One
+whose file is missing or broken says so (`error` in `engine.voices()`) and never speaks as
+another voice; the rest still work.
+[How to make the file](docs/recipes.md#speak-in-your-own-voice).
+
+Phonon stays loaded while voice is on, so a sentence's first sound comes in about 25 ms (it was
+0.1 to 0.2 s) and the rest plays as it is made. That holds about 350 MB of memory until `close()`.
+On a computer too slow for it, each sentence is made whole first, as before.
 
 ### Services, with your key
 

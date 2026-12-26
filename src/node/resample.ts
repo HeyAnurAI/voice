@@ -4,15 +4,24 @@ const REACH = 16;
 /**
  * Sound at another rate: each sample from those around it, weighed by a windowed sinc, which
  * leaves out what the slower rate can't hold (it would come back as a buzz).
+ *
+ * `start`: from this sample of the result on. `more`: the sound goes on after this, so what still
+ * waits on that is left out. Together they do a sound a piece at a time, with no seams.
  */
-export function resampled(sound: Float32Array, from: number, to: number): Float32Array {
-  if (from === to) return sound;
+export function resampled(
+  sound: Float32Array,
+  from: number,
+  to: number,
+  { start = 0, more = false }: { start?: number; more?: boolean } = {},
+): Float32Array {
+  if (from === to) return start ? sound.subarray(start) : sound;
   const step = from / to;
   const cutoff = Math.min(1, to / from);
   const reach = REACH / cutoff;
-  const out = new Float32Array(Math.floor(sound.length / step));
+  const end = Math.floor(more ? (sound.length - 1 - reach) / step : sound.length / step);
+  const out = new Float32Array(Math.max(0, end - start));
   for (let i = 0; i < out.length; i++) {
-    const at = i * step;
+    const at = (start + i) * step;
     const first = Math.max(0, Math.ceil(at - reach));
     const last = Math.min(sound.length - 1, Math.floor(at + reach));
     let sum = 0;

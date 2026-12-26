@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import type { EngineStatus, Models, Role, VoiceInfo } from "../catalog.ts";
 import type { VoiceEngine } from "./engine.ts";
 import type { Microphone } from "./microphone.ts";
+import { spokenPieces } from "./pieces.ts";
 
 /**
  * The engine's calls as a page makes them, over whatever carries them: an app's IPC,
@@ -48,8 +50,33 @@ function microphones() {
   };
 }
 
+/** How long the rest of a sound is kept for a page that has stopped asking for it. */
+const KEPT_MS = 30_000;
+
+/** Sounds partly given, each by a name of its own until its last piece is. */
+function sounds() {
+  const named = new Map<string, AsyncGenerator<Uint8Array>>();
+  return {
+    /** Its next piece, and its name while there is more. */
+    async next(from: AsyncGenerator<Uint8Array>): Promise<{ wav: string | null; more?: string }> {
+      const piece = await from.next();
+      if (piece.done) return { wav: null };
+      const more = randomUUID();
+      named.set(more, from);
+      setTimeout(() => named.delete(more), KEPT_MS).unref();
+      return { wav: Buffer.from(piece.value).toString("base64"), more };
+    },
+    take(name: string): AsyncGenerator<Uint8Array> | undefined {
+      const from = named.get(name);
+      named.delete(name);
+      return from;
+    },
+  };
+}
+
 export function engineCalls(voice: () => VoiceEngine | null) {
   const microphone = microphones();
+  const partly = sounds();
   return {
     status: async (): Promise<EngineStatus> => (await voice()?.status()) ?? OFF,
     set: async ({ on }: { on: boolean }): Promise<EngineStatus> => {
@@ -89,10 +116,24 @@ export function engineCalls(voice: () => VoiceEngine | null) {
     },
     voices: (): Promise<{ voices: readonly VoiceInfo[] }> =>
       Promise.resolve({ voices: voice()?.voices() ?? [] }),
-    speak: async ({ text, voice: name }: { text: string; voice?: string | undefined }) => {
-      // One piece today; a part that streams gives several, and this call grows an event then.
-      const pieces: Uint8Array[] = [];
+    speak: async ({
+      text,
+      voice: name,
+      stream,
+      more,
+    }: {
+      text: string;
+      voice?: string | undefined;
+      stream?: boolean | undefined;
+      more?: string | undefined;
+    }): Promise<{ wav: string | null; more?: string }> => {
       const v = voice();
+      if (more) {
+        const rest = partly.take(more);
+        return rest ? partly.next(rest) : { wav: null };
+      }
+      if (stream && v) return partly.next(spokenPieces(v, text, name));
+      const pieces: Uint8Array[] = [];
       const ok = v ? await v.speak(text, { piece: (wav) => pieces.push(wav), voice: name }) : false;
       return { wav: ok && pieces[0] ? Buffer.from(pieces[0]).toString("base64") : null };
     },

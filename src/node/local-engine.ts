@@ -1,5 +1,6 @@
 import type { Engine } from "../types.ts";
 import type { VoiceEngine } from "./engine.ts";
+import { spokenPieces } from "./pieces.ts";
 
 /**
  * A `VoiceEngine` as a conversation in this process takes it: no calls to carry, unlike a page's
@@ -18,6 +19,9 @@ export function localEngine(engine: VoiceEngine): Engine {
       const [wav] = pieces;
       // A copy of its own: a piece may be a window on a larger buffer.
       return ok && wav ? new Uint8Array(wav).buffer : null;
+    },
+    async *speakStream(text, { voice }) {
+      for await (const wav of spokenPieces(engine, text, voice)) yield new Uint8Array(wav).buffer;
     },
   };
 }

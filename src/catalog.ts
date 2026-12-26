@@ -75,4 +75,6 @@ export type VoiceInfo = {
   about?: string;
   /** Its language, as a BCP 47 tag: "en". */
   language?: string;
+  /** Why it can't speak now, for a voice of the app's own whose file is missing or broken. */
+  error?: string;
 };

@@ -53,6 +53,14 @@ export async function audioDevices(): Promise<{
   return { microphones: of("audioinput"), speakers: of("audiooutput") };
 }
 
+/** About how long a letter takes to say, for a sentence whose sound is still being made. */
+const LETTER_MS = 62;
+/** The end of a sentence; without it, the text is a clause and its sentence goes on. */
+const ENDS = /[.!?]["')\]]*$/;
+/** The silence left after such a clause: a voice leaves over half a second after everything. */
+const BREATH_MS = 100;
+/** With this little left to say, a first sentence's next clause goes without waiting for its end. */
+const RUNNING_OUT_MS = 600;
 /** How long the room has been quiet before word of a run is said. */
 const NEWS_QUIET_MS = 1500;
 /** How long with nothing said before the microphone is switched off. */
@@ -129,6 +137,8 @@ export class Conversation {
   private readonly sounds = new Map<string, Promise<Clip | null>>();
   /** Words of this reply were said before a step of it ran. */
   private saidAhead = false;
+  /** The reply's first sentence is whole: from here it is said a sentence at a time. */
+  private opened = false;
   /** Where this turn's time went: one line in the console when its answer starts. */
   private readonly timing = new TurnTiming();
   /** When voice mode came on, and the replies it has spoken since, for its usage events. */
@@ -763,7 +773,7 @@ export class Conversation {
     this.answer?.abort();
     const answer = new AbortController();
     this.answer = answer;
-    this.saidAhead = false;
+    this.saidAhead = this.opened = false;
     this.replyText = this.replyRest = "";
     this.replyDone = false;
     const stream = replyOf(() =>
@@ -848,7 +858,7 @@ export class Conversation {
       const before = spokenText(this.replyRest).trim();
       if (before) {
         this.replyRest = "";
-        this.saidAhead = true;
+        this.saidAhead = this.opened = true;
         this.sayMore(before, false);
         return;
       }
@@ -859,17 +869,30 @@ export class Conversation {
     this.replyRest += e.text;
     // After words said ahead of a step, a closing "Done." is not a sentence to say.
     if (this.saidAhead && closing(this.replyRest)) return;
+    // Cleaned, its last space is gone: put back, or the next word would be joined to this one.
+    const gap = /\s$/.test(this.replyRest) ? " " : "";
     const { whole, rest } = sentencesIn(spokenText(this.replyRest));
     if (!whole.length) {
       // Nothing of the reply said yet: its first clause goes now, not when its sentence ends.
-      const early = this.replyText || this.queue.length ? null : firstClause(rest);
+      // A short one ("I'm sorry,") may be over before its sentence is written, so the next
+      // clause goes too, but only if there would be silence: each cut can be heard a little.
+      const waits =
+        this.opened || this.queue.length > 0 || (this.replyText !== "" && !this.runningOut());
+      const early = waits ? null : firstClause(rest);
       if (!early) return;
-      this.replyRest = early.rest;
+      this.replyRest = early.rest + gap;
       this.sayMore(early.clause, false);
       return;
     }
-    this.replyRest = rest;
+    this.opened = true;
+    this.replyRest = rest && rest + gap;
     this.sayMore(whole.join(" "), false);
+  }
+
+  /** Whether what is being said is about to end, with nothing after it. */
+  private runningOut(): boolean {
+    const now = this.saidAt.at(-1);
+    return this.playing !== null && !!now && now.to - performance.now() < RUNNING_OUT_MS;
   }
 
   private voice: string | undefined;
@@ -989,13 +1012,22 @@ export class Conversation {
     const made = this.sounds.get(text);
     if (made) return made;
     const from = performance.now();
-    const making = this.o.engine
-      .speak(text.slice(0, 600), this.speakAs())
-      .then((wav) => {
+    const { engine } = this.o;
+    const words = text.slice(0, 600);
+    // Played as it is made where both can: it starts with the first of it, not the last.
+    const sound =
+      engine.speakStream && this.audio.clipStream
+        ? this.audio.clipStream(engine.speakStream(words, this.speakAs()), {
+            ms: 500 + words.length * LETTER_MS,
+            ...(ENDS.test(words) ? {} : { tail: BREATH_MS }),
+          })
+        : engine.speak(words, this.speakAs()).then((wav) => (wav ? this.audio.clip(wav) : null));
+    const making = sound
+      .then((clip) => {
         console.info(
-          `[voice] sound for ${String(text.length)} letters made in ${((performance.now() - from) / 1000).toFixed(1)}s`,
+          `[voice] sound for ${String(text.length)} letters ready in ${((performance.now() - from) / 1000).toFixed(2)}s`,
         );
-        return wav ? this.audio.clip(wav) : null;
+        return clip;
       })
       .catch(() => null);
     this.sounds.set(text, making);
@@ -1021,13 +1053,16 @@ export class Conversation {
       let playing: Playing | null = null;
       const timer = progress
         ? setInterval(() => {
-            if (playing) progress(playing.part());
+            if (!playing) return;
+            progress(playing.part());
+            // Still being made as it began, its length is better known now.
+            said.to = said.from + sound.ms;
           }, 80)
         : null;
       const ended = () => {
         if (timer) clearInterval(timer);
         // Cut off: what it had not reached was never said.
-        if (ofReply) said.to = Math.min(said.to, performance.now());
+        if (ofReply) said.to = Math.min(said.from + sound.ms, performance.now());
         if (this.playing === playing) this.playing = null;
         resolve();
       };

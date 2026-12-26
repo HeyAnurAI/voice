@@ -6,7 +6,7 @@
 
 /** A sentence's sound, ready to play: made by `clip`, and played only by what made it. */
 export type Clip = {
-  /** How long it is. */
+  /** How long it is; about how long, while it is still being made (`clipStream`). */
   readonly ms: number;
 };
 
@@ -49,6 +49,16 @@ export type ConversationAudio = {
 
   /** A sound from the engine (a WAV), made ready to play, `speed` times faster; null when it can't be read. */
   clip: (wav: ArrayBuffer, speed?: number) => Promise<Clip | null>;
+  /**
+   * The same, of a sound still being made (a WAV at a time): ready with the first of it, and the
+   * rest played after it with no gap. `ms` is about how long it will be; `tail`, the most
+   * silence to leave after its last word (ms), where more follows it. Left out, a sentence is
+   * played once all of it is made.
+   */
+  clipStream?: (
+    wavs: AsyncIterable<ArrayBuffer>,
+    options: { ms: number; tail?: number },
+  ) => Promise<Clip | null>;
   /**
    * Play it now; `ended` is told when it is over or cut off, never before this returns. An
    * `aside` (a filler) isn't turned down by `duck`. Null when it isn't open.

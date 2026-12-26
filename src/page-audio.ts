@@ -1,5 +1,6 @@
 /** A conversation's sound in a page: its microphone and speakers, through Web Audio. */
 import { FRAME, RATE } from "./audio.ts";
+import { coming, type Coming, type ComingOptions } from "./coming.ts";
 import type { Clip, ConversationAudio, Playing } from "./conversation-audio.ts";
 import { faster } from "./fillers.ts";
 
@@ -11,6 +12,7 @@ const DUCKED = 0.3;
 const CHIME = 0.045;
 
 type PageClip = Clip & { sound: AudioBuffer };
+type ComingClip = Clip & { coming: Coming };
 
 export class PageAudio implements ConversationAudio {
   private readonly tapUrl: string | URL | undefined;
@@ -192,9 +194,31 @@ export class PageAudio implements ConversationAudio {
     return sound && { ms: sound.duration * 1000, sound };
   }
 
+  async clipStream(
+    wavs: AsyncIterable<ArrayBuffer>,
+    options: ComingOptions,
+  ): Promise<ComingClip | null> {
+    const sound = await coming(wavs, options).catch(() => null);
+    return (
+      sound && {
+        coming: sound,
+        get ms() {
+          return sound.ms;
+        },
+      }
+    );
+  }
+
   play(clip: Clip, { aside = false, ended }: { aside?: boolean; ended: () => void }) {
     const ctx = this.ctx;
     if (!ctx) return null;
+    if ("coming" in clip)
+      return playComing(
+        ctx,
+        (clip as ComingClip).coming,
+        aside ? ctx.destination : (this.out ?? ctx.destination),
+        ended,
+      );
     const { sound } = clip as PageClip;
     const node = ctx.createBufferSource();
     node.buffer = sound;
@@ -241,6 +265,60 @@ export class PageAudio implements ConversationAudio {
       osc.stop(at + 0.13);
     });
   }
+}
+
+/** A sound played while it is made: each piece is set to start where the one before it ends. */
+function playComing(
+  ctx: AudioContext,
+  sound: Coming,
+  to: AudioNode,
+  ended: () => void,
+): Playing | null {
+  const nodes = new Set<AudioBufferSourceNode>();
+  let set = 0;
+  let over = false;
+  /** When it would have begun, had no piece come late: what has been said is counted from here. */
+  let began = ctx.currentTime;
+  let next = began;
+  const finish = () => {
+    if (over) return;
+    over = true;
+    sound.changed = null;
+    // Never before `play` or `stop` returns.
+    queueMicrotask(ended);
+  };
+  const more = () => {
+    for (; set < sound.pieces.length; set++) {
+      const piece = sound.pieces[set];
+      if (!piece?.length) continue;
+      const buffer = ctx.createBuffer(1, piece.length, sound.rate);
+      buffer.getChannelData(0).set(piece);
+      const node = ctx.createBufferSource();
+      node.buffer = buffer;
+      node.connect(to);
+      if (next < ctx.currentTime) {
+        began += ctx.currentTime - next;
+        next = ctx.currentTime;
+      }
+      node.start(next);
+      next += buffer.duration;
+      nodes.add(node);
+      node.onended = () => {
+        nodes.delete(node);
+        if (!nodes.size && sound.done && set === sound.pieces.length) finish();
+      };
+    }
+    if (!nodes.size && sound.done) finish();
+  };
+  sound.changed = more;
+  more();
+  return {
+    part: () => (sound.ms ? Math.min(1, ((ctx.currentTime - began) * 1000) / sound.ms) : 1),
+    stop: () => {
+      for (const node of nodes) node.stop();
+      finish();
+    },
+  };
 }
 
 function rms(a: AnalyserNode | null): number {

@@ -105,6 +105,11 @@ export type Engine = {
   /** The text as speech; null when it can't be said. */
   speak: (text: string, options: SpeakOptions) => Promise<ArrayBuffer | null>;
   /**
+   * The same, a WAV at a time as it is made, so it starts before all of it is; none when it can't
+   * be said. Left out, `speak` says everything.
+   */
+  speakStream?: (text: string, options: SpeakOptions) => AsyncIterable<ArrayBuffer>;
+  /**
    * How sure it is (0 to 1) that the person has finished, by the sound of the open microphone
    * given to `listen`; null when it can't tell. Without it, a pause's length decides when a
    * turn is over.
