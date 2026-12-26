@@ -1,8 +1,9 @@
 import { FRAME, RATE } from "../audio.ts";
+import { coming, type ComingOptions } from "../coming.ts";
 import type { Clip, ConversationAudio, Playing } from "../conversation-audio.ts";
 import { faster } from "../fillers.ts";
 import { resampled } from "./resample.ts";
-import { readWav } from "./wavs.ts";
+import { readWav } from "../wav.ts";
 
 export type StreamAudioOptions = {
   /** Given what the conversation says as it says it: 16-bit PCM at 16 kHz, 20 ms at a time. */
@@ -24,7 +25,8 @@ const LEVEL = 336;
 /** With nothing received for this long, the microphone is quiet. */
 const STALE_MS = 200;
 
-type StreamClip = Clip & { pcm: Float32Array };
+/** Its sound at 16 kHz so far; `done` when that is all of it. */
+type StreamClip = Clip & { readonly pcm: Float32Array; readonly done: boolean };
 
 /**
  * A conversation's sound where there is no page: samples given to `receive` are its microphone,
@@ -141,16 +143,49 @@ export class StreamAudio implements ConversationAudio {
       let sound: Float32Array = Float32Array.from(pcm, (v) => v / 32768);
       if (speed !== 1) sound = faster(sound, speed, rate);
       sound = resampled(sound, rate, RATE);
-      return Promise.resolve({ ms: (sound.length / RATE) * 1000, pcm: sound });
+      return Promise.resolve({ ms: (sound.length / RATE) * 1000, pcm: sound, done: true });
     } catch {
       return Promise.resolve(null);
     }
   }
 
+  async clipStream(
+    wavs: AsyncIterable<ArrayBuffer>,
+    options: ComingOptions,
+  ): Promise<StreamClip | null> {
+    const sound = await coming(wavs, options).catch(() => null);
+    if (!sound) return null;
+    let came: Float32Array = new Float32Array(0);
+    let pcm: Float32Array = new Float32Array(0);
+    let taken = 0;
+    let done = false;
+    const take = () => {
+      if (done || (taken === sound.pieces.length && !sound.done)) return;
+      came = joined([came, ...sound.pieces.slice(taken)]);
+      taken = sound.pieces.length;
+      done = sound.done;
+      const next = resampled(came, sound.rate, RATE, { start: pcm.length, more: !done });
+      pcm = joined([pcm, next]);
+    };
+    return {
+      get ms() {
+        return sound.ms;
+      },
+      get pcm() {
+        take();
+        return pcm;
+      },
+      get done() {
+        take();
+        return done;
+      },
+    };
+  }
+
   play(clip: Clip, { aside = false, ended }: { aside?: boolean; ended: () => void }) {
     if (!this.isOpen) return null;
-    const { pcm, ms } = clip as StreamClip;
-    const began = performance.now();
+    const sound = clip as StreamClip;
+    let began = performance.now();
     let at = 0;
     let over = false;
     const finish = () => {
@@ -161,15 +196,21 @@ export class StreamAudio implements ConversationAudio {
       queueMicrotask(ended);
     };
     const send = () => {
+      const { pcm, done } = sound;
       const now = performance.now() - began;
-      while (at < pcm.length && (at / RATE) * 1000 < now + AHEAD_MS) {
+      // Its last 20 ms may be short; before that, a short one waits for the rest of it.
+      while (at + (done ? 1 : SEND) <= pcm.length && (at / RATE) * 1000 < now + AHEAD_MS) {
         this.o.send(this.toSend(pcm.subarray(at, at + SEND), aside));
         at += SEND;
       }
-      if (now >= ms) finish();
+      const sent = (at / RATE) * 1000;
+      if (done) {
+        if (now >= (pcm.length / RATE) * 1000) finish();
+        // All that has come was said: the rest is as much later as it takes to come.
+      } else if (sent < now) began += now - sent;
     };
     const playing: Playing = {
-      part: () => (ms ? Math.min(1, (performance.now() - began) / ms) : 1),
+      part: () => (sound.ms ? Math.min(1, (performance.now() - began) / sound.ms) : 1),
       stop: () => {
         if (over) return;
         finish();
@@ -199,6 +240,16 @@ export class StreamAudio implements ConversationAudio {
   duck(down: boolean): void {
     this.gainTo = down ? DUCKED : 1;
   }
+}
+
+function joined(sounds: readonly Float32Array[]): Float32Array {
+  const all = new Float32Array(sounds.reduce((n, s) => n + s.length, 0));
+  let at = 0;
+  for (const s of sounds) {
+    all.set(s, at);
+    at += s.length;
+  }
+  return all;
 }
 
 function rms(sound: Float32Array): number {

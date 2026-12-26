@@ -21,7 +21,7 @@ export type {
 export { appleSpeech } from "./models/apple.ts";
 export { moonshine } from "./models/moonshine.ts";
 export { parakeet } from "./models/parakeet.ts";
-export { phonon } from "./models/phonon.ts";
+export { phonon, type PhononOptions, type PhononVoiceFile } from "./models/phonon.ts";
 export { silero } from "./models/silero.ts";
 export { smartTurn } from "./models/smart-turn.ts";
 export { firstOf } from "./first-of.ts";

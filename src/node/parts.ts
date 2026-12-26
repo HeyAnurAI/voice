@@ -63,6 +63,8 @@ export type SpeakingPart = PartDetails & {
   ready: Ready;
   /** The text as speech, given to `context.piece` as it is made. */
   speak: (text: string, context: SpeakContext) => Promise<void>;
+  /** Load it now, so the first thing said isn't kept waiting on that. */
+  warm?: (context: PartContext) => Promise<void>;
 };
 
 /** Enough voice to be a word: about an eighth of a second of it. "Yes" and "stop" pass. */
@@ -129,4 +131,9 @@ export type SpeakContext = PartContext & {
   piece: (wav: Uint8Array) => void;
   /** Which of the part's voices, by name; its own first choice when left out or unknown. */
   voice?: string;
+  /**
+   * Each piece is played as it comes, so the first is wanted as soon as there is one. Left out,
+   * the caller may take one piece only: give the whole.
+   */
+  stream?: boolean;
 };

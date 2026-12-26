@@ -576,12 +576,13 @@ export class VoiceEngine {
     return this.mic.finished(options);
   }
 
-  /** Voice mode was started: the models that hear are loaded now, not at the first words. */
+  /** Voice mode was started: the models that hear and speak are loaded now, not at the first words. */
   async warm(): Promise<void> {
     const at = { dir: this.dir };
     if (this.endingReady) await this.ending?.warm?.(at).catch(() => undefined);
     if (this.now.hear === "ready") await this.hearing.warm?.(at).catch(() => undefined);
     if (this.now.turn === "ready") await this.turn?.warm?.(at).catch(() => undefined);
+    if (this.now.speak === "ready") await this.speaking.warm?.(at).catch(() => undefined);
   }
 
   /** What was said, from sound at 16 kHz; empty when nothing was, or hearing isn't ready. */
@@ -604,16 +605,36 @@ export class VoiceEngine {
     return part.hear(sound, { dir: this.dir, ...(soFar ? { soFar } : {}) });
   }
 
-  /** The text as speech, each piece of sound as it is made; false when speaking isn't ready or failed. */
+  /**
+   * The text as speech, each piece of sound as it is made; false when speaking isn't ready or
+   * failed. With `stream`, a part that can gives many short pieces, the first at once; without
+   * it, the whole is one piece.
+   */
   async speak(
     text: string,
-    { piece, voice }: { piece: (wav: Uint8Array) => void; voice?: string | undefined },
+    {
+      piece,
+      voice,
+      stream,
+    }: {
+      piece: (wav: Uint8Array) => void;
+      voice?: string | undefined;
+      stream?: boolean | undefined;
+    },
   ): Promise<boolean> {
     if (this.now.speak !== "ready" || !text.trim()) return false;
-    const at = { dir: this.dir, piece, ...(voice ? { voice } : {}) };
+    const at = {
+      dir: this.dir,
+      piece,
+      ...(voice ? { voice } : {}),
+      ...(stream ? { stream } : {}),
+    };
     return this.speaking.speak(text.trim().slice(0, 600), at).then(
       () => true,
-      () => false,
+      (e: unknown) => {
+        console.warn(`Voice couldn't speak with ${this.speaking.name}:`, why(e));
+        return false;
+      },
     );
   }
 }

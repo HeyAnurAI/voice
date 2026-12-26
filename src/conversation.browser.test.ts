@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { audioDevices, Conversation } from "./conversation.ts";
+import { PageAudio } from "./page-audio.ts";
 import type { Agent, ConversationEvent, ConversationOptions } from "./types.ts";
 
 /** A WAV of `seconds` of silence: what the fake engine says every line as. */
@@ -559,4 +560,70 @@ describe("a turn let go of", () => {
       }
     },
   );
+});
+
+describe("a sound still being made, in a page", () => {
+  const pieces = async function* (count: number, late = 0) {
+    for (let i = 0; i < count; i++) {
+      if (i) await new Promise((r) => setTimeout(r, late));
+      yield quiet(0.2);
+    }
+  };
+
+  it("plays its pieces one after another, and ends after the last, however late", async () => {
+    const audio = new PageAudio();
+    await audio.open({});
+    try {
+      for (const [late, least] of [
+        [0, 780],
+        [350, 1200],
+      ] as const) {
+        const clip = await audio.clipStream(pieces(4, late), { ms: 2000 });
+        if (!clip) throw new Error("no clip");
+        const from = performance.now();
+        await new Promise<void>((ended) => {
+          expect(audio.play(clip, { ended })?.part()).toBeLessThan(0.2);
+        });
+        expect(performance.now() - from).toBeGreaterThan(least);
+        expect(clip.ms).toBeCloseTo(800, 0);
+      }
+    } finally {
+      audio.close();
+    }
+  });
+
+  it("is cut off at once, and told so once, though more was coming", async () => {
+    const audio = new PageAudio();
+    await audio.open({});
+    try {
+      const clip = await audio.clipStream(pieces(6, 60), { ms: 1200 });
+      let ended = 0;
+      const playing = clip && audio.play(clip, { ended: () => ended++ });
+      await new Promise((r) => setTimeout(r, 100));
+      playing?.stop();
+      expect(ended).toBe(0);
+      await new Promise((r) => setTimeout(r, 600));
+      expect(ended).toBe(1);
+    } finally {
+      audio.close();
+    }
+  });
+
+  it("is how a conversation says a reply, where the engine can", async () => {
+    const said: string[] = [];
+    const { conv } = talk(() => "It is moved. Anything else?", {
+      engine: {
+        hear: () => Promise.resolve(""),
+        speak: () => Promise.reject(new Error("asked for the whole")),
+        speakStream: (text) => {
+          said.push(text);
+          return pieces(2, 30);
+        },
+      },
+    });
+    await conv.start();
+    await conv.send("move it");
+    await until(() => said.length === 2 && conv.get().phase === "listening");
+    expect(said).toEqual(["It is moved.", "Anything else?"]);
+  });
 });

@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { HEAR_FILES, HEAR_FROM } from "../dist/node/models/moonshine.js";
 import { TURN_FILES, TURN_FROM } from "../dist/node/models/parakeet.js";
-import { PTTS_BUILDS, PTTS_FROM } from "../dist/node/models/phonon.js";
+import { KEPT, PTTS_BUILDS, PTTS_FROM } from "../dist/node/models/phonon.js";
 import { SPEECH_FILE, SPEECH_FROM, SPEECH_SHA256 } from "../dist/node/models/silero.js";
 import { FILE, FROM, SHA256 } from "../dist/node/models/smart-turn.js";
 
@@ -16,6 +16,7 @@ const pins = [
   ...TURN_FILES.map((f) => ({ url: TURN_FROM + f.name, sha256: f.sha256 })),
   { url: SPEECH_FROM + SPEECH_FILE, sha256: SPEECH_SHA256 },
   { url: FROM + FILE, sha256: SHA256 },
+  KEPT,
   ...Object.values(PTTS_BUILDS).map((b) => ({ url: PTTS_FROM + b.file, sha256: b.sha256 })),
 ];
 

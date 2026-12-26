@@ -195,18 +195,44 @@ export function spokenText(text: string): string {
   );
 }
 
+/** How many words come before a break for it to be one: "I'm sorry," is said by itself. */
+const BEFORE_COMMA = 2;
+const BEFORE_MARK = 4;
+/** With no mark in this many words, a joining word is a break too. */
+const BEFORE_JOINING = 8;
 /**
- * A reply's first clause, when it is long enough to say on its own: up to a comma, colon,
- * semicolon or dash with at least four words before it and the next word begun. Said before
- * its sentence ends, the reply starts sooner; null when `text` has none yet.
+ * Where a clause ends with no mark: before "because", "but", "since", and a "so" that starts a
+ * clause of its own ("so you", not "so good"). The word after it has begun.
+ */
+const JOINING =
+  /\s+(?=(?:because|but|since)\s+\S|so\s+(?:i|you|we|they|he|she|it|the|that|this|there|your|my|our)\b)/gi;
+/** What a "but" belongs to: "nothing but", "all but". */
+const ALL_BUT = /\b(?:nothing|anything|everything|all|none|no one)$/i;
+
+/**
+ * A reply's first clause, when it is long enough to say on its own: up to a comma with two
+ * words before it, another mark (colon, semicolon, dash) with four, or a joining word with
+ * eight, and the next word begun. Said before its sentence ends, the reply starts sooner; null
+ * when `text` has none yet.
  */
 export function firstClause(text: string): { clause: string; rest: string } | null {
-  for (const m of text.matchAll(/[,;:\u2013\u2014](?=\s+\S)/g)) {
-    const clause = text.slice(0, m.index + 1).trim();
-    if (clause.split(/\s+/).length >= 4)
-      return { clause, rest: text.slice(m.index + 1).trimStart() };
+  const count = (s: string) => s.trim().split(/\s+/).length;
+  const cut = (at: number) => ({
+    clause: text.slice(0, at).trim(),
+    rest: text.slice(at).trimStart(),
+  });
+  let first = Infinity;
+  for (const m of text.matchAll(/[,;:\u2013\u2014](?=\s+\S)/g))
+    if (count(text.slice(0, m.index + 1)) >= (m[0] === "," ? BEFORE_COMMA : BEFORE_MARK)) {
+      first = m.index + 1;
+      break;
+    }
+  for (const m of text.matchAll(JOINING)) {
+    if (m.index >= first) break;
+    const before = text.slice(0, m.index);
+    if (count(before) >= BEFORE_JOINING && !ALL_BUT.test(before)) return cut(m.index);
   }
-  return null;
+  return first === Infinity ? null : cut(first);
 }
 
 /** The whole sentences at the start of `text`, and what is left after them. */

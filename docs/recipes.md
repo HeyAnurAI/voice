@@ -18,6 +18,7 @@ every option.
 - [Events, timings and analytics: `onEvent`](#events-timings-and-analytics-onevent)
 - [Push to talk, typing and mute](#push-to-talk-typing-and-mute)
 - [Choosing models, voices and devices](#choosing-models-voices-and-devices)
+- [Speak in your own voice](#speak-in-your-own-voice)
 - [Your own hearing or speaking part](#your-own-hearing-or-speaking-part)
 - [A conversation on a server: `StreamAudio`](#a-conversation-on-a-server-streamaudio)
 - [Phone calls: Twilio](#phone-calls-twilio)
@@ -466,7 +467,7 @@ await engine.choose("hear", "apple-speech"); // remembered for the next run
 console.log(engine.voices().map((v) => v.name));
 ```
 
-The smaller setup (about 153 MB rather than 820 MB): `defaultEngine({ setup: "smaller" })`.
+The smaller setup (about 160 MB rather than 830 MB): `defaultEngine({ setup: "smaller" })`.
 
 On the page:
 
@@ -478,6 +479,44 @@ await conversation.setMicrophone(microphones[0]?.id);
 await conversation.setSpeaker(speakers[0]?.id);
 conversation.setVoice((await engine.voices())[1]?.name); // engine: the page's remoteEngine
 ```
+
+## Speak in your own voice
+
+Phonon speaks in a voice made from a recording, given as a voice file (`.safetensors`):
+
+```ts
+import { VoiceEngine, moonshine, phonon } from "@heyanurai/voice/node";
+
+const engine = new VoiceEngine({
+  hear: moonshine(),
+  speak: phonon({
+    voices: [
+      { name: "Me", file: "voices/me.safetensors" },
+      { name: "Me, slower", file: "voices/slow.safetensors" },
+    ],
+  }),
+});
+await engine.speak("Hello.", { voice: "Me, slower", piece: (wav) => play(wav) });
+```
+
+They are the first of `engine.voices()`, and the first of them speaks unless another is picked, by
+`voice` here or in `Conversation`. Each needs a name no other voice has, Phonon's included. A
+relative path is from where the app runs. A file that is missing or broken gives that voice an
+`error` in `engine.voices()`; it says nothing until that is fixed, and the others still speak.
+
+**Clone only a voice you have the person's permission to use.** To make the file, record about 10
+seconds of clear speech. Gradium, who make Phonon, turn it into a voice file: that uploads the
+recording to them once and keeps the voice in your account there. Speaking uploads nothing. With
+[uv](https://docs.astral.sh/uv/) and a key from [Gradium Studio](https://studio.gradium.ai):
+
+```sh
+GRADIUM_API_KEY=... uv run https://raw.githubusercontent.com/gradium-ai/xn-ptts/main/scripts/clone-voice.py me.wav --lang en -o voices/me.safetensors
+```
+
+**"was made for another version of Phonon":** Gradium's service now makes files with a newer voice
+encoder than the released model was made for
+([their issue](https://github.com/gradium-ai/xn-ptts/issues/509)). Such a file still speaks here,
+but may sound less like the person. Make it again once that is fixed.
 
 ## Your own hearing or speaking part
 
@@ -498,12 +537,15 @@ const myTts: SpeakingPart = {
       method: "POST",
       body: JSON.stringify({ text, voice: voice ?? "alto" }),
     });
-    piece(new Uint8Array(await res.arrayBuffer())); // a WAV; call piece more than once to stream
+    piece(new Uint8Array(await res.arrayBuffer())); // a WAV
   },
 };
 
 const engine = new VoiceEngine({ hear: moonshine(), speak: myTts });
 ```
+
+A TTS that streams can be played as it comes: when the context has `stream: true`, call `piece`
+with each stretch of sound (a WAV each) as it is made. Without it, give the whole as one piece.
 
 A `HearingPart` is the same with `hear: (pcm, context) => Promise<string>`, `pcm` being 16 kHz
 mono `Float32Array`; give `bytes` and `has()` when it fetches files, so progress shows.

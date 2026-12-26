@@ -508,8 +508,8 @@ async function loadVoices(): Promise<void> {
     ...voices.map((v) =>
       el(
         "option",
-        { value: v.name, selected: v.name === chosen },
-        v.about ? `${v.name} · ${v.about}` : v.name,
+        { value: v.name, selected: v.name === chosen, disabled: !!v.error },
+        v.error ? `${v.name} · can't speak` : v.about ? `${v.name} · ${v.about}` : v.name,
       ),
     ),
   );

@@ -23,7 +23,7 @@ npm install @heyanurai/voice onnxruntime-node --ignore-scripts
 ```
 
 Node 22 or newer. `--ignore-scripts` skips onnxruntime-node's install script, which only fetches
-GPU libraries on Linux that voice doesn't use. The models (about 820 MB, or 153 MB with
+GPU libraries on Linux that voice doesn't use. The models (about 830 MB, or 160 MB with
 `defaultEngine({ setup: "smaller" })`) are fetched on first use from their makers, checked
 against pinned hashes, and kept in one folder shared by every app on the computer.
 
