@@ -5,6 +5,8 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+## 1.5.1 (2026-12-27)
+
 ### Added
 
 - A recipe for Claude Code, Codex, Kiro and other agents on the computer as the agent, with
