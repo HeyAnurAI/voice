@@ -32,7 +32,7 @@ console.log(`Talk at ${server.url}`);
 
 It works in the browser, in Electron and in Node; [A server](#a-server) and
 [A conversation](#a-conversation) show how, [heyanur.ai/voice](https://heyanur.ai/voice) gives the overview, and [Adding voice to an app](docs/add-voice.md) is
-the short path for a coding agent: it ships in the package too. [Recipes](docs/recipes.md) has whole examples: Claude, OpenAI, Ollama and the AI SDK as the agent, React, Next.js, push to talk, your own model. [Examples](examples) are apps to run and copy: [a Node script](examples/node), [Next.js](examples/nextjs) and [Electron](examples/electron). `npx @heyanurai/voice` is the same thing with a talk
+the short path for a coding agent: it ships in the package too. [Recipes](docs/recipes.md) has whole examples: Claude, OpenAI, Ollama, the AI SDK and Claude Code or Codex as the agent, React, Next.js, push to talk, your own model. [Examples](examples) are apps to run and copy: [a Node script](examples/node), [Next.js](examples/nextjs) and [Electron](examples/electron). `npx @heyanurai/voice` is the same thing with a talk
 page and your coding agents already plugged in, to try it before you build on it.
 
 <img src="docs/console.png" alt="The talk console: a conversation with Claude Code, each reply's latency, and the agent, model, voice and device settings">
@@ -164,6 +164,10 @@ ones the CLI offers. Each keeps the conversation, so "and the other one?" is und
 on in the conversation its tool says it kept, and begins a new one if that's gone. Claude Code's
 reply is said as it is written, and its next run is started as each answer ends, so it is ready
 when the next line comes (`claudeCodeAgent({ startAhead: false })` for none waiting).
+
+For Claude Code, Codex and other agents in an app of your own, use
+[`@heyanurai/agents`](docs/recipes.md#claude-code-codex-or-another-agent-on-the-computer), which adds
+permissions, more agents and sessions that are kept.
 
 `commandAgent("claude -p")` makes any command-line tool the agent. A run has no memory of the
 one before unless the tool keeps its own.

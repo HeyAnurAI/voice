@@ -7,6 +7,7 @@ every option.
 - [An agent on Claude (Anthropic SDK)](#an-agent-on-claude-anthropic-sdk)
 - [An agent on OpenAI](#an-agent-on-openai)
 - [An agent on Ollama, with no SDK](#an-agent-on-ollama-with-no-sdk)
+- [Claude Code, Codex or another agent on the computer](#claude-code-codex-or-another-agent-on-the-computer)
 - [An agent on the Vercel AI SDK](#an-agent-on-the-vercel-ai-sdk)
 - [Showing steps while a tool runs](#showing-steps-while-a-tool-runs)
 - [An agent that calls back: `ReplyFeed`](#an-agent-that-calls-back-replyfeed)
@@ -140,6 +141,65 @@ await serve({
 
 A command-line model works too, with no code: `npx @heyanurai/voice --agent "ollama run llama3"`,
 or `commandAgent("ollama run llama3")` from `@heyanurai/voice/node`.
+
+## Claude Code, Codex or another agent on the computer
+
+[`@heyanurai/agents`](https://github.com/HeyAnurAI/agents) runs the person's own Claude Code, Codex,
+Kiro and others through one interface: their install, their sign-in. For your own app, use it
+rather than `claudeCodeAgent()` and `codexAgent()`, which are there for the talk page: it adds
+permissions, more agents, and sessions that are kept and resumed.
+
+```sh
+npm install @heyanurai/voice onnxruntime-node @heyanurai/agents @agentclientprotocol/claude-agent-acp --ignore-scripts
+```
+
+```ts
+import { Agents, claudeCode, type Session } from "@heyanurai/agents";
+import { serve } from "@heyanurai/voice/node";
+
+// Without a `permission` function, what the agent asks leave for is refused. It may not ask: see below.
+const agents = new Agents({ agents: [claudeCode()] });
+
+// A session for each conversation: the agent remembers what was said, so only the new line is sent.
+const sessions = new Map<string, Promise<Session>>();
+const sessionOf = (conversationId: string) => {
+  let session = sessions.get(conversationId);
+  if (!session) {
+    session = agents.open({
+      agent: "claude-code",
+      cwd: process.cwd(), // the folder it works in
+      instructions: "You are talked to by voice. Answer in one or two short spoken sentences.",
+    });
+    sessions.set(conversationId, session);
+    session.catch(() => sessions.delete(conversationId)); // the next line tries again
+  }
+  return session;
+};
+
+const server = await serve({
+  agent: async function* (line, { signal, conversationId }) {
+    const session = await sessionOf(conversationId);
+    // `signal`: talked over or stopped, the agent stops too
+    for await (const event of session.send(line, { signal })) {
+      if (event.type === "text") yield event.text;
+      if (event.type === "tool") yield { kind: "step", label: event.tool.title };
+    }
+  },
+});
+console.log(`Talk at ${server.url}`);
+```
+
+- **It can change files and run commands.** The agent asks only when the person's own settings for
+  it say to, and does the rest unasked, on words that may have been misheard. With Claude Code,
+  `tools: "read"` in `open` lets it read that folder and nothing else.
+- **The first line is slower,** by some seconds, as the agent starts. Lines after it aren't.
+- **Another agent:** for Codex, `codex()` and `agent: "codex"`, with
+  `@agentclientprotocol/codex-acp` installed in place of Claude Code's adapter. Kiro, `kiro()`
+  and `agent: "kiro"`, needs no adapter, but takes no `instructions`: leave them out.
+- **Quicker answers, or no tools:** see
+  [An agent that only talks](https://github.com/HeyAnurAI/agents#an-agent-that-only-talks). For
+  anyone but the person whose computer it is, such as a caller, use that.
+- **When you're done:** `await server.close()`, then `await agents.close()`.
 
 ## An agent on the Vercel AI SDK
 
