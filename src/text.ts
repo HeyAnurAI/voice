@@ -89,7 +89,10 @@ const LISTENING = Object.values(BACKCHANNELS)
 /** Whether these words are only what people say while listening, `more` (an app's own) too. */
 export function listening(said: readonly string[], more: readonly string[] = []): boolean {
   if (!said.length) return false;
-  const phrases = more.length ? [...more.map(words), ...LISTENING] : LISTENING;
+  return madeOf(said, more.length ? [...more.map(words), ...LISTENING] : LISTENING);
+}
+/** Whether these words are only these phrases, one after another. */
+function madeOf(said: readonly string[], phrases: readonly (readonly string[])[]): boolean {
   for (let at = 0; at < said.length;) {
     const match = phrases.find((p) => p.length && p.every((w, i) => said[at + i] === w));
     if (!match) return false;
@@ -97,6 +100,28 @@ export function listening(said: readonly string[], more: readonly string[] = [])
   }
   return true;
 }
+
+/**
+ * Answers that are whole as they are, alone or together ("no, not yet"). A list of them, not of
+ * what to leave out: hearing ends the start of a line with a full stop too, "Tell me, hmm…" as
+ * "Tell me." and "Rename, uh…" as "Rename." (2026-12-26). English only, as hearing doesn't say
+ * which language it heard. "I don't" and "wait" are left out: more often follows them.
+ */
+const ANSWERS =
+  "yes|yeah|yep|yup|no|nope|nah|not yet|not really|not now|not today|not sure|i'm not sure|i don't know|maybe|never|ok|okay|right|all right|alright|sure|of course|correct|exactly|absolutely|definitely|true|that's true|that's right|that's correct|that's fine|that's all|that's it|fine|good|great|perfect|sounds good|i see|i know|got it|go ahead|please|thanks|thank you|hello|hi|bye|goodbye"
+    .split("|")
+    .map(words)
+    .sort((a, b) => b.length - a.length);
+/**
+ * A short, whole answer: "No.", "Yes, go ahead." Only where the hearing ends it as a sentence:
+ * one that gives no marks can't say, and "No..." trails off.
+ */
+export const wholeAnswer = (line: string) => {
+  const said = words(line);
+  return (
+    said.length > 0 && said.length <= 4 && /[^.][.?!]$/.test(line.trim()) && madeOf(said, ANSWERS)
+  );
+};
 
 const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 function distance(a: string, b: string): number {

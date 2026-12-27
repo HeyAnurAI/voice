@@ -8,6 +8,7 @@ import {
   sentencesIn,
   spokenText,
   unfinished,
+  wholeAnswer,
   closing,
   madeUp,
 } from "./text.ts";
@@ -165,6 +166,26 @@ describe("a conversation's words", () => {
     expect(unfinished("Tell me more about the beta launch.")).toBe(false);
     expect(unfinished("Yes")).toBe(false);
   });
+});
+
+describe("a short, whole answer", () => {
+  it.each(["No.", "Yes.", "Not yet.", "No, not yet.", "Yes, go ahead.", "That's true.", "Hello?"])(
+    "is: %s",
+    (line) => expect(wholeAnswer(line)).toBe(true),
+  );
+  it.each([
+    // The start of a longer line, as hearing ends it.
+    ...["Tell me.", "Rename.", "Yes, I meant.", "Can you.", "I don't.", "No, and.", "Well, the"],
+    // Still thinking, or trailing off.
+    ...["Um.", "No, um.", "Tell me hmm.", "No..."],
+    // A number read out in pieces.
+    ...["Four four seven one.", "447.", "Yes, two."],
+    // More than four words.
+    "Yes, yes, yes, yes, yes.",
+    // A hearing that gives no marks, and other languages: waited on as before.
+    ...["No", "yes go ahead", "Oui, d'accord.", "Ja, genau.", "No, gracias.", "Nein."],
+    ...["", "."],
+  ])("isn't: %s", (line) => expect(wholeAnswer(line)).toBe(false));
 });
 
 describe("words made up from noise", () => {

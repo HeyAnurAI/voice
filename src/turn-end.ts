@@ -2,7 +2,7 @@
  * When a turn is over: the timings that end it, shared by the conversation and the replay that
  * measures it (scripts/turn-bench.ts), and the rule that weighs the pause, the words and the sound.
  */
-import { unfinished } from "./text.ts";
+import { unfinished, wholeAnswer } from "./text.ts";
 
 /** How often the turn is looked at: the sound's level, the detector's word, the pause so far. */
 export const TICK_MS = 40;
@@ -47,7 +47,9 @@ export const MID_MS = 1800;
  * unfinished is waited on as a line mid-thought is. A line ending on "about" is waited on
  * whatever it sounds like, so one that sounds finished is over only once its words are all heard
  * (`heardAll`): Smart Turn answers before they are, and "tell me more about the…" may sound
- * finished (the testing kit, 2026-12-20). Until then, the pause decides.
+ * finished (the testing kit, 2026-12-20). Until then, the pause decides. And it decides a short,
+ * whole answer ("No.") all heard, however unfinished it sounds: Smart Turn often hears those as
+ * very unfinished, and they were waited on for 2.6 s. Not over at once: "No. … Well, maybe."
  */
 export function turnWait({
   pauseMs,
@@ -70,5 +72,6 @@ export function turnWait({
   const mid = unfinished(heard);
   if (sure === undefined || sure === null) return mid ? pauseMs + midMs : pauseMs;
   if (sure >= SURE && !mid) return heardAll ? 0 : pauseMs;
-  return mid || sure < holdBelow ? pauseMs + midMs : pauseMs;
+  const held = sure < holdBelow && !(heardAll && wholeAnswer(heard));
+  return mid || held ? pauseMs + midMs : pauseMs;
 }
