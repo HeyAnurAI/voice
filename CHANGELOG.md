@@ -5,6 +5,11 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Added
+
+- A recipe for Claude Code, Codex, Kiro and other agents on the computer as the agent, with
+  `@heyanurai/agents`.
+
 ## 1.5.0 (2026-12-26)
 
 ### Added
