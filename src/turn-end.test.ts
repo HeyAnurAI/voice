@@ -28,6 +28,19 @@ describe("when a turn is over", () => {
     expect(turnWait({ pauseMs, heard: "yes", sure: 0.25 })).toBe(800);
   });
 
+  it("is the usual pause after a short, whole answer, however unfinished it sounds", () => {
+    const sure = 0.02;
+    expect(turnWait({ pauseMs, heard: "No.", heardAll: true, sure })).toBe(800);
+    expect(turnWait({ pauseMs: 400, heard: "Not yet.", heardAll: true, sure })).toBe(400);
+    // Captions so far: more may have been said than they have.
+    expect(turnWait({ pauseMs, heard: "No.", sure })).toBe(800 + MID_MS);
+    // The start of a line, a number read out in pieces, and a hearing that gives no marks.
+    for (const heard of ["Tell me.", "Four four seven one.", "Well, the", "No"])
+      expect(turnWait({ pauseMs, heard, heardAll: true, sure })).toBe(800 + MID_MS);
+    // It is still over at once where it sounds finished.
+    expect(turnWait({ pauseMs, heard: "No.", heardAll: true, sure: 0.9 })).toBe(0);
+  });
+
   it("waits on a line ending on 'about', however finished it sounds", () => {
     expect(turnWait({ pauseMs, heard: "tell me more about", sure: 0.9 })).toBe(800 + MID_MS);
     expect(turnWait({ pauseMs, heard: "zoom in", heardAll: true, sure: 0.9 })).toBe(0);

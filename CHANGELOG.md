@@ -10,6 +10,12 @@ before 1.0, a minor release may change the interface, and says how here.
 - A recipe for Claude Code, Codex, Kiro and other agents on the computer as the agent, with
   `@heyanurai/agents`.
 
+### Changed
+
+- A short, whole answer in English ("No.", "Not yet.") ends at the usual pause (`pauseMs`), 0.8 s,
+  where Smart Turn takes it for very unfinished: it was waited on for 2.6 s. Somebody who goes on
+  after a longer pause than that ("No. … Well, maybe") is now answered first.
+
 ## 1.5.0 (2026-12-26)
 
 ### Added

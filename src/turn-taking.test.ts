@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PAUSE_MS, TICK_MS } from "./turn-end.ts";
+import { MID_MS, PAUSE_MS, TICK_MS } from "./turn-end.ts";
 import { TurnTaking, type Listened } from "./turn-taking.ts";
 
 const LOUD = 0.1;
@@ -66,6 +66,36 @@ describe("the person's turn", () => {
     asked.hear.text = "What are the risks here?";
     c.turns.heard(asked.hear.text, c.now());
     expect(thens(c.run(QUIET, TICK_MS))).toEqual(["end"]);
+  });
+
+  /** How long after the sound drops a turn heard as `text` ends, where it surely sounds unfinished. */
+  const endsAfter = (text: string) => {
+    const c = clock({ asks: true });
+    c.run(LOUD, 400);
+    const dropped = c.now();
+    const [asked] = c.run(QUIET, 120);
+    if (!asked?.ask || !asked.hear) throw new Error("Nothing was asked");
+    asked.ask.verdict.sure = 0.02;
+    asked.hear.text = text;
+    c.turns.heard(text, c.now());
+    return (c.run(QUIET, 5000).at(-1)?.at ?? 0) - dropped;
+  };
+
+  it("ends a short, whole answer at the usual pause, though it surely sounds unfinished", () => {
+    expect(endsAfter("No.")).toBe(PAUSE_MS + TICK_MS);
+    expect(endsAfter("Can you summarize.")).toBe(PAUSE_MS + MID_MS + TICK_MS);
+  });
+
+  it("hears a short answer that goes on within the pause as one turn", () => {
+    const c = clock({ asks: true });
+    c.run(LOUD, 400);
+    const [asked] = c.run(QUIET, 120);
+    if (!asked?.ask || !asked.hear) throw new Error("Nothing was asked");
+    asked.ask.verdict.sure = 0.02;
+    asked.hear.text = "No.";
+    c.turns.heard("No.", c.now());
+    expect(thens(c.run(QUIET, PAUSE_MS - 200))).toEqual([]);
+    expect(thens(c.run(LOUD, 400))).not.toContain("end");
   });
 
   it("drops what it asked when the person goes on, and asks again at the next pause", () => {
