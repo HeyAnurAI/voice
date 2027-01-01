@@ -94,6 +94,7 @@ export function turnWait({
   holdBelow = UNSURE,
   finishedMs = FINISHED_MS,
   numberMs = NUMBER_MS,
+  words = true,
 }: {
   pauseMs: number;
   heard: string;
@@ -108,8 +109,10 @@ export function turnWait({
   finishedMs?: number;
   /** How much longer a line ending on a number or a single letter is waited on; 0, as any other. */
   numberMs?: number;
+  /** Whether a line that stops mid-thought by its words is waited on; false, as any other. */
+  words?: boolean;
 }): number {
-  if (unfinished(heard)) return pauseMs + midMs;
+  if (words && unfinished(heard)) return pauseMs + midMs;
   if (numberMs > 0 && counting(heard)) return pauseMs + numberMs;
   if (sure === undefined || sure === null) return pauseMs;
   if (sure >= SURE) return heardAll ? Math.min(pauseMs, finishedMs) : pauseMs;

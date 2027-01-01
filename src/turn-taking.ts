@@ -64,6 +64,10 @@ export type TurnTakingOptions = {
   finishedMs?: number;
   /** How much longer a line ending on a number or a letter is waited on, to replay another. */
   numberMs?: number;
+  /** Whether a line that stops mid-thought by its words is waited on, to replay a rule without. */
+  words?: boolean;
+  /** How soon after the sound drops the engine is asked whether the turn sounds finished, to replay another. */
+  askMs?: number;
 };
 
 export class TurnTaking {
@@ -185,7 +189,7 @@ export class TurnTaking {
     const quiet = now - this.loudAt;
     // Whether they've finished, by the sound of it: the voice falls at the end of a question and
     // hangs mid-thought. Asked once the sound drops; the pause decides until it answers.
-    if (asks && quiet > ASK_MS && this.verdict?.at !== this.loudAt) {
+    if (asks && quiet > (this.o.askMs ?? ASK_MS) && this.verdict?.at !== this.loudAt) {
       this.verdict = { at: this.loudAt };
       next.ask = { verdict: this.verdict, ms: now - this.begunAt + BEFORE_MS };
     }
@@ -239,7 +243,7 @@ export class TurnTaking {
    * room where the sound never drops; or after half a minute, whatever is heard.
    */
   private over(now: number, pauseMs: number): boolean {
-    const { midMs, holdBelow, finishedMs, numberMs } = this.o;
+    const { midMs, holdBelow, finishedMs, numberMs, words } = this.o;
     const wait = turnWait({
       pauseMs,
       heard: this.text,
@@ -251,6 +255,7 @@ export class TurnTaking {
       ...(holdBelow !== undefined ? { holdBelow } : {}),
       ...(finishedMs !== undefined ? { finishedMs } : {}),
       ...(numberMs !== undefined ? { numberMs } : {}),
+      ...(words !== undefined ? { words } : {}),
     });
     return (
       now - this.loudAt > wait ||

@@ -71,6 +71,13 @@ describe("when a turn is over", () => {
     expect(turnWait({ ...finished, heard: "Have a good one." })).toBe(FINISHED_MS);
   });
 
+  it("leaves the words out of it where a rule without them is replayed", () => {
+    expect(turnWait({ pauseMs, heard: "tell me more about", sure: null, words: false })).toBe(800);
+    expect(
+      turnWait({ pauseMs, heard: "tell me more about", heardAll: true, sure: 0.9, words: false }),
+    ).toBe(FINISHED_MS);
+  });
+
   it("waits on a line ending on 'about', however finished it sounds", () => {
     expect(turnWait({ pauseMs, heard: "tell me more about", sure: 0.9 })).toBe(800 + MID_MS);
     expect(turnWait({ pauseMs, heard: "zoom in", heardAll: true, sure: 0.9 })).toBe(FINISHED_MS);
