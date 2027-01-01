@@ -58,8 +58,9 @@ any of it: the labels are the dataset's, and the word classes are fixed lists
   (`evals/real-speech/timings.json`), where `pnpm eval` times them by the clock. That matters: a
   rule that ends a turn the moment an answer comes cuts fewer people off on a busy machine.
   `--clock` times them by the clock here too.
-- **It takes about an hour** in four processes; `--limit 200` is a quick look, and `--out <file>`
-  keeps each turn, so a run that was stopped goes on.
+- **It takes most of an hour** in four processes, longer with other rules beside it.
+  `--limit 200` is a quick look, and `--out <file>` keeps each turn, so a run that was stopped
+  goes on, and a run of one half leaves the other half's turns in the file.
 - **Try a rule before changing one.** `--rules <file>` replays other waits beside the current
   rule and sets each against it, turn by turn. `--half tune` and `--half test` split the turns in
   two by their ids: fit a wait on "tune", then read its numbers off "test", once. The numbers of

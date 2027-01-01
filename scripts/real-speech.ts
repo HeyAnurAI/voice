@@ -20,7 +20,7 @@
  * by their ids. Fit a rule on "tune", then read its numbers off "test".
  */
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { defaultVoiceDir } from "../src/node/engine.ts";
@@ -124,12 +124,17 @@ if (value("--shard") !== undefined) {
   process.exit(0);
 }
 
-// What a stopped run left, then the rest in `jobs` processes.
-const kept = new Map(
-  rowsOf(out)
-    .filter(complete)
-    .map((r) => [r.id, r]),
-);
+// What a stopped run left: the file, and the part each of its processes was writing.
+const parts = () => {
+  const name = `${path.basename(out)}.`;
+  return readdirSync(path.dirname(out))
+    .filter((f) => f.startsWith(name) && /^\d+$/.test(f.slice(name.length)))
+    .map((f) => path.join(path.dirname(out), f));
+};
+const before = new Map([out, ...parts()].flatMap(rowsOf).map((r) => [r.id, r]));
+for (const part of parts()) rmSync(part);
+// Then the rest in `jobs` processes.
+const kept = new Map([...before].filter(([, r]) => complete(r)));
 for (let shard = 0; shard < jobs; shard++)
   writeFileSync(
     `${out}.${String(shard)}`,
@@ -163,8 +168,11 @@ for (let shard = 0; shard < jobs; shard++) {
   rmSync(`${out}.${String(shard)}`, { force: true });
 }
 const rows = turns.flatMap((t) => byId.get(t.id) ?? []);
+// The file keeps the turns this run left out: a run of one half mustn't drop the other.
+const chosen = new Set(turns.map((t) => t.id));
+const rest = [...before.values()].filter((r) => !chosen.has(r.id));
 if (value("--out") !== undefined)
-  writeFileSync(out, rows.map((r) => `${JSON.stringify(r)}\n`).join(""));
+  writeFileSync(out, [...rows, ...rest].map((r) => `${JSON.stringify(r)}\n`).join(""));
 if (ended.some((code) => code !== 0) || rows.length < turns.length) {
   console.error(
     `${String(turns.length - rows.length)} turns weren't replayed: a process stopped early.` +

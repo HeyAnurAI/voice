@@ -1,0 +1,25 @@
+{
+  "date": "2027-01-01",
+  "commit": "9a597d9",
+  "turns": 2288,
+  "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523",
+  "metrics": {
+    "Whole turns cut off": "200/1744",
+    "… general speakers": "63/400",
+    "… accented speakers": "137/800",
+    "… short turns": "0/544",
+    "… of them by the half-minute limit": 20,
+    "Whole turns: ended after the true end, mean (ms)": 852,
+    "Whole turns: … median (ms)": 468,
+    "Whole turns: … p90 (ms)": 2580,
+    "Whole turns waited on over 1.5 s": 291,
+    "Pauses mid-turn that ended it": "406/1809",
+    "… after the end of a sentence": "246/492",
+    "… after a comma": "43/162",
+    "… after a number or a letter": "5/235",
+    "… after a content word": "64/368",
+    "… after a function word": "29/383",
+    "… after a filler": "7/122",
+    "… after nothing said": "12/47"
+  }
+}
