@@ -253,10 +253,12 @@ claro") never does, alone or together; `BACKCHANNELS` lists them for English, Sp
 German, Italian and Portuguese, and `turnTaking.backchannels` adds your own.
 
 A turn ends when the person has finished. Where the engine can tell by the sound (its
-`finished`, Smart Turn in the engine below), a turn that sounds finished is answered as soon as
-the sound drops, and one that clearly hangs mid-thought ("can you summarize… um") is waited on
-longer. Otherwise a pause of `pauseMs` ends it, a short answer ("no", "not yet") too, longer when
-the words stop mid-thought ("tell me more about").
+`finished`, Smart Turn in the engine below), a turn that sounds finished is answered a third of a
+second after the sound drops, and one that clearly hangs mid-thought ("can you summarize… um") is
+waited on longer. Otherwise a pause of `pauseMs` ends it, a short answer ("no", "not yet") too,
+longer when the words stop mid-thought ("tell me more about"). A line that ends on a number or a
+single letter, as a phone number read out in pieces does, is waited on for 0.6 s more than the
+pause, whatever it sounds like.
 
 ### Devtools
 

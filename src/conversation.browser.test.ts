@@ -478,7 +478,7 @@ describe("ending a turn by its sound", () => {
     }
   }
 
-  it("ends it at once where it sounds finished, sooner than the pause would", async () => {
+  it("ends it soon where it sounds finished, sooner than the pause would", async () => {
     const { ms, asked } = await closesAfter(0.95);
     expect(ms).toBeLessThan(500);
     // Given the turn, and some of the microphone before it.

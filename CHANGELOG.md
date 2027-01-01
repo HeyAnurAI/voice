@@ -5,6 +5,16 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Changed
+
+- A turn that sounds finished is answered 0.3 s after the sound drops, not the moment its words
+  are heard: somebody who went on within that third of a second was cut off. A line that ends on
+  a number or a single letter, as a phone number or a spelled name read out in pieces does, is
+  waited on for 0.6 s more than the pause (`pauseMs`), whatever it sounds like; in English only.
+  On 876 recorded turns of real people (eot-bench's English validation set), 98 were cut off
+  before their end where 132 were, and the wait after the last word rose from 0.72 s to 0.88 s on
+  average. A turn that ends on a number now waits about 1.5 s.
+
 ## 1.5.1 (2026-12-27)
 
 ### Added
