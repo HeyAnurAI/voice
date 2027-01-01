@@ -5,6 +5,8 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+## 1.6.0 (2027-01-01)
+
 ### Changed
 
 - A turn that sounds finished is answered 0.3 s after the sound drops, not the moment its words
