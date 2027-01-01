@@ -136,6 +136,8 @@ type Method = {
   /** Another wait to try beside the conversation's (`TurnTakingOptions`). */
   midMs?: number;
   holdBelow?: number;
+  finishedMs?: number;
+  numberMs?: number;
 };
 type Result = { closedAt: number; heard: string; sure: number | null | undefined };
 
@@ -154,6 +156,8 @@ async function play(clip: Clip, method: Method): Promise<Result> {
   const turns = new TurnTaking({
     ...(method.midMs !== undefined ? { midMs: method.midMs } : {}),
     ...(method.holdBelow !== undefined ? { holdBelow: method.holdBelow } : {}),
+    ...(method.finishedMs !== undefined ? { finishedMs: method.finishedMs } : {}),
+    ...(method.numberMs !== undefined ? { numberMs: method.numberMs } : {}),
   });
   let verdict: Verdict | null = null;
   const listener = vad.listener(at);

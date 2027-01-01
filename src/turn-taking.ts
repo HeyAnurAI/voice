@@ -60,6 +60,10 @@ export type TurnTakingOptions = {
   midMs?: number;
   /** Under this, a turn sounds unfinished enough to wait as mid-thought, to replay another. */
   holdBelow?: number;
+  /** How long after the sound drops a turn that sounds finished is over, to replay another. */
+  finishedMs?: number;
+  /** How much longer a line ending on a number or a letter is waited on, to replay another. */
+  numberMs?: number;
 };
 
 export class TurnTaking {
@@ -235,7 +239,7 @@ export class TurnTaking {
    * room where the sound never drops; or after half a minute, whatever is heard.
    */
   private over(now: number, pauseMs: number): boolean {
-    const { midMs, holdBelow } = this.o;
+    const { midMs, holdBelow, finishedMs, numberMs } = this.o;
     const wait = turnWait({
       pauseMs,
       heard: this.text,
@@ -245,6 +249,8 @@ export class TurnTaking {
       sure: this.verdict?.at === this.loudAt ? this.verdict.sure : undefined,
       ...(midMs !== undefined ? { midMs } : {}),
       ...(holdBelow !== undefined ? { holdBelow } : {}),
+      ...(finishedMs !== undefined ? { finishedMs } : {}),
+      ...(numberMs !== undefined ? { numberMs } : {}),
     });
     return (
       now - this.loudAt > wait ||

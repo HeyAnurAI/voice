@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MID_MS, PAUSE_MS, TICK_MS } from "./turn-end.ts";
+import { FINISHED_MS, MID_MS, NUMBER_MS, PAUSE_MS, TICK_MS } from "./turn-end.ts";
 import { TurnTaking, type Listened } from "./turn-taking.ts";
 
 const LOUD = 0.1;
@@ -25,6 +25,8 @@ function clock({ asks = false, pauseMs }: { asks?: boolean; pauseMs?: number } =
     },
   };
 }
+/** The first look after a wait: the rules look every `TICK_MS`. */
+const lookAfter = (ms: number) => (Math.floor(ms / TICK_MS) + 1) * TICK_MS;
 const thens = (said: Listened[]) => said.flatMap((s) => (s.then ? [s.then] : []));
 
 describe("the person's turn", () => {
@@ -54,9 +56,10 @@ describe("the person's turn", () => {
     expect(c.run(QUIET, 3000).at(-1)?.at).toBe(dropped + 400 + TICK_MS);
   });
 
-  it("ends as soon as it sounds finished and its words are heard, not before", () => {
+  it("ends soon after it sounds finished and its words are heard, not before", () => {
     const c = clock({ asks: true });
     c.run(LOUD, 1000);
+    const dropped = c.now();
     const [asked] = c.run(QUIET, 120);
     expect(asked?.ask?.ms).toBeGreaterThan(1000);
     expect(asked?.hear).toBeDefined();
@@ -65,7 +68,22 @@ describe("the person's turn", () => {
     expect(thens(c.run(QUIET, 80))).toEqual([]);
     asked.hear.text = "What are the risks here?";
     c.turns.heard(asked.hear.text, c.now());
-    expect(thens(c.run(QUIET, TICK_MS))).toEqual(["end"]);
+    // Not at once: somebody who goes on within a third of a second is still heard.
+    const said = c.run(QUIET, 1000);
+    expect(thens(said)).toEqual(["end"]);
+    expect(said.at(-1)?.at).toBe(dropped + lookAfter(FINISHED_MS));
+  });
+
+  it("hears somebody who goes on just after a line that sounds finished as one turn", () => {
+    const c = clock({ asks: true });
+    c.run(LOUD, 1000);
+    const [asked] = c.run(QUIET, 120);
+    if (!asked?.ask || !asked.hear) throw new Error("Nothing was asked");
+    asked.ask.verdict.sure = 0.95;
+    asked.hear.text = "I need to change my booking.";
+    c.turns.heard(asked.hear.text, c.now());
+    expect(thens(c.run(QUIET, FINISHED_MS - 160))).toEqual([]);
+    expect(thens(c.run(LOUD, 400))).not.toContain("end");
   });
 
   /** How long after the sound drops a turn heard as `text` ends, where it surely sounds unfinished. */
@@ -80,6 +98,23 @@ describe("the person's turn", () => {
     c.turns.heard(text, c.now());
     return (c.run(QUIET, 5000).at(-1)?.at ?? 0) - dropped;
   };
+
+  it("waits longer after a number read out, however finished it sounds", () => {
+    const ends = (text: string, sure: number) => {
+      const c = clock({ asks: true });
+      c.run(LOUD, 400);
+      const dropped = c.now();
+      const [asked] = c.run(QUIET, 120);
+      if (!asked?.ask || !asked.hear) throw new Error("Nothing was asked");
+      asked.ask.verdict.sure = sure;
+      asked.hear.text = text;
+      c.turns.heard(text, c.now());
+      return (c.run(QUIET, 5000).at(-1)?.at ?? 0) - dropped;
+    };
+    expect(ends("Four four seven one.", 0.95)).toBe(PAUSE_MS + NUMBER_MS + TICK_MS);
+    expect(ends("Four four seven one.", 0.02)).toBe(PAUSE_MS + NUMBER_MS + TICK_MS);
+    expect(ends("Have a good one.", 0.95)).toBe(lookAfter(FINISHED_MS));
+  });
 
   it("ends a short, whole answer at the usual pause, though it surely sounds unfinished", () => {
     expect(endsAfter("No.")).toBe(PAUSE_MS + TICK_MS);
