@@ -8,6 +8,7 @@ pnpm test:browser  # conversations in headless Chromium with a fake microphone
 pnpm test:e2e      # builds the package and talks to its console
 pnpm lint          # builds, then ESLint with type information over src, test and scripts
 pnpm eval          # recorded speech through the turn-taking, beside the baseline (local)
+pnpm eval:real     # 2,288 turns of real people through it, beside their baseline (local, an hour)
 ```
 
 The first browser test run needs Playwright's Chromium: `npx playwright install chromium`.
@@ -33,6 +34,38 @@ Charlie, Lily), made with `voice wavs`; each folder's `set.json` says what each 
 what should happen. The replay (`scripts/turn-bench.ts`) runs the conversation's own
 turn-taking, `src/turn-taking.ts`: change a rule there, and `pnpm eval` measures it. For how
 quickly it answers end to end, with an agent, see `scripts/latency` (it needs Ollama).
+
+### Real speech
+
+The recordings above are synthetic voices with pauses put in by hand, and real people pause
+differently: they read out numbers in pieces, trail off, and start again within a third of a
+second. `pnpm eval:real` replays the rule on 2,288 recorded turns of real people, the English
+validation turns of [eot-bench](https://huggingface.co/datasets/livekit/eot-bench-data)
+(CC BY 4.0), where each pause and each true end is labelled. Fetch them once, 591 MB, into the
+models folder:
+
+```sh
+node scripts/real-speech/fetch.ts
+```
+
+It prints, beside `evals/real-speech/baseline.json`: how many whole turns are cut off before the
+person has finished, for each kind of speaker; how long after the true end the others are
+answered; and how many pauses mid-turn ended it, by the word before the pause. No model judges
+any of it: the labels are the dataset's, and the word classes are fixed lists
+(`scripts/real-speech/score.ts`).
+
+- **It repeats exactly.** Each model is given a fixed time to answer
+  (`evals/real-speech/timings.json`), where `pnpm eval` times them by the clock. That matters: a
+  rule that ends a turn the moment an answer comes cuts fewer people off on a busy machine.
+  `--clock` times them by the clock here too.
+- **It takes about an hour** in four processes; `--limit 200` is a quick look, and `--out <file>`
+  keeps each turn, so a run that was stopped goes on.
+- **Try a rule before changing one.** `--rules <file>` replays other waits beside the current
+  rule and sets each against it, turn by turn. `--half tune` and `--half test` split the turns in
+  two by their ids: fit a wait on "tune", then read its numbers off "test", once. The numbers of
+  the half a rule was fitted to flatter it.
+
+`pnpm eval:real --save` keeps the numbers as the new baseline, in the change that moves them.
 
 The public interface rarely changes: give a function an options object rather than another
 argument, add an option rather than change one, and `set…(value)` rather than a toggle.
