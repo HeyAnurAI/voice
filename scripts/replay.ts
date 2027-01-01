@@ -111,12 +111,14 @@ export function replayer(dir: string, { timings, log }: { timings?: Timings; log
 
     const events: { at: number; run: () => void }[] = [];
     const later = (when: number, run: () => void) => events.push({ at: when, run });
-    const { midMs, holdBelow, finishedMs, numberMs } = method;
+    const { midMs, holdBelow, finishedMs, numberMs, words, askMs } = method;
     const turns = new TurnTaking({
       ...(midMs !== undefined ? { midMs } : {}),
       ...(holdBelow !== undefined ? { holdBelow } : {}),
       ...(finishedMs !== undefined ? { finishedMs } : {}),
       ...(numberMs !== undefined ? { numberMs } : {}),
+      ...(words !== undefined ? { words } : {}),
+      ...(askMs !== undefined ? { askMs } : {}),
     });
     let verdict: Verdict | null = null;
     const listener = vad.listener(at);

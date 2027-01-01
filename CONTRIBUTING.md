@@ -66,6 +66,13 @@ any of it: the labels are the dataset's, and the word classes are fixed lists
   two by their ids: fit a wait on "tune", then read its numbers off "test", once. The numbers of
   the half a rule was fitted to flatter it.
 
+- **Other languages, as turns no wait was fitted on.** `node scripts/real-speech/fetch.ts --lang de`
+  fetches another language's 400 turns (de, es, fr, it, nl or pt, about 110 MB each), and
+  `pnpm eval:real --lang de` replays them. The baseline is of the English turns only.
+- **Another framework's defaults.** A rule in a `--rules` file can leave the word rules out
+  (`"words": false`) and ask the engine later (`"askMs": 200`), to rebuild a rule such as
+  Pipecat's defaults beside this one. It is that rule inside this replay, not that framework.
+
 `pnpm eval:real --save` keeps the numbers as the new baseline, in the change that moves them.
 
 The public interface rarely changes: give a function an options object rather than another

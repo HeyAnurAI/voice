@@ -25,7 +25,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { defaultVoiceDir } from "../src/node/engine.ts";
 import { replayer, timingsFrom, wav, type Method } from "./replay.ts";
-import { defaultTurnsDir } from "./real-speech/fetch.ts";
+import { LANGUAGES, defaultTurnsDir } from "./real-speech/fetch.ts";
 import { cuts, halfOf, mcnemar, metrics, type Turn } from "./real-speech/score.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -39,7 +39,8 @@ const value = (name: string) => {
   const at = args.indexOf(name);
   return at >= 0 ? args[at + 1] : undefined;
 };
-const folder = value("--data") ?? defaultTurnsDir();
+const lang = value("--lang") ?? "en";
+const folder = value("--data") ?? defaultTurnsDir(lang);
 const half = value("--half");
 const limit = Number(value("--limit") ?? Infinity);
 const jobs = Number(value("--jobs") ?? 4);
@@ -47,13 +48,17 @@ const clock = flag("--clock");
 const save = flag("--save");
 const out = value("--out") ?? path.join(tmpdir(), `voice-real-speech-${String(process.pid)}.jsonl`);
 
+if (!LANGUAGES.includes(lang)) {
+  console.error(`--lang is one of ${LANGUAGES.join(", ")}.`);
+  process.exit(1);
+}
 if (half !== undefined && half !== "tune" && half !== "test") {
   console.error(`--half is "tune" or "test".`);
   process.exit(1);
 }
 if (!existsSync(path.join(folder, "turns.json"))) {
   console.error(
-    `No turns in ${folder}. Fetch them first (591 MB):\n  node scripts/real-speech/fetch.ts`,
+    `No turns in ${folder}. Fetch them first:\n  node scripts/real-speech/fetch.ts${lang === "en" ? "" : ` --lang ${lang}`}`,
   );
   process.exit(1);
 }
@@ -191,7 +196,7 @@ const played = (m: Method) =>
 
 const now = metrics(played(current));
 // The baseline is of every turn, each model at its fixed time: a part of them, or the clock, isn't it.
-const whole = !half && !Number.isFinite(limit) && !clock;
+const whole = lang === "en" && !half && !Number.isFinite(limit) && !clock;
 const base =
   whole && existsSync(baselineFile)
     ? (JSON.parse(readFileSync(baselineFile, "utf8")) as {
