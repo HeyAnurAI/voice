@@ -1,0 +1,7 @@
+{
+  "measured": "An Apple M-series Mac, 2026-12-31, one replay running: what each call took over 80 turns, fitted as a base and a rate per second of sound given.",
+  "detect": { "baseMs": 0.4, "msPerSecond": 0 },
+  "end": { "baseMs": 85.3, "msPerSecond": 0 },
+  "turn": { "baseMs": 15.9, "msPerSecond": 24.24 },
+  "caption": { "baseMs": 0, "msPerSecond": 24.3 }
+}
