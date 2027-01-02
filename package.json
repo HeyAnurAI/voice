@@ -36,7 +36,7 @@
     "type": "git",
     "url": "git+https://github.com/HeyAnurAI/voice.git"
   },
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.31.0",
   "engines": {
     "node": ">=22"
   },
@@ -92,7 +92,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@huggingface/tokenizers": "0.2.0"
+    "@huggingface/tokenizers": "0.3.0"
   },
   "peerDependencies": {
     "onnxruntime-node": ">=1.20"
@@ -107,13 +107,13 @@
     "@types/node": "26.6.12",
     "@vitest/browser-playwright": "5.1.2",
     "eslint": "10.17.0",
-    "globals": "17.15.0",
-    "hyparquet": "1.35.3",
+    "globals": "17.15.1",
+    "hyparquet": "1.35.4",
     "onnxruntime-node": "1.31.1",
-    "playwright": "1.66.0",
+    "playwright": "1.66.1",
     "prettier": "3.10.3",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.76.0",
+    "typescript-eslint": "8.79.0",
     "vitest": "5.1.2"
   }
 }
