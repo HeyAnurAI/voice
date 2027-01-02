@@ -75,6 +75,50 @@ any of it: the labels are the dataset's, and the word classes are fixed lists
 
 `pnpm eval:real --save` keeps the numbers as the new baseline, in the change that moves them.
 
+### What a listener hears
+
+The library times a turn by its own events. `node scripts/latency/heard.ts` times the same
+turns from outside: 72 of the eot-bench turns (`evals/heard/lines.json`) are played into a
+loopback sound device, the talk page in a real Chrome listens and answers on that device, and a
+recorder keeps what the device carried. The agent answers at once, so no language model is in
+the figure. It prints how long after the person's last sound the reply was heard, beside the
+`ms` of each turn's own `turn` event.
+
+- **It needs** macOS, ffmpeg, Chrome, the [BlackHole](https://existential.audio/blackhole/) 2ch
+  device, the eot-bench turns and `pnpm build`. It takes about 15 minutes and makes no sound.
+- **Where a voice ends decides the answer.** The figure to quote takes the person's last sound
+  and the reply's first by one rule on the one recording (`scripts/latency/heard-measure.ts`);
+  two other ends are printed beside it, the dataset's own mark among them, which sits about a
+  tenth of a second later.
+- **Beside `scripts/latency`'s own test.** `OLLAMA_MODEL=none` runs that test with the same
+  agent and no Ollama, and `--kit latency.json` sets the two side by side, line by line.
+- **It is one machine and a loopback device**: a loudspeaker and a microphone add their own
+  delay, which it leaves out.
+
+### Talking over a reply, real voices
+
+`pnpm eval` checks the phrases said over a reply in synthetic voices. `node scripts/talk-over.ts`
+does it with what 22 people said over one another in six meetings of the
+[AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/) (CC BY 4.0): each clip is heard
+as the turn is heard and put to `interrupts`, beside `evals/talk-over/baseline.json`. Fetch the
+meetings once, 850 MB, into the models folder:
+
+```sh
+node scripts/talk-over/fetch.ts
+```
+
+- **A backchannel should leave the reply going.** These are the corpus's own label ("yeah",
+  "mm-hmm", "okay").
+- **An interruption should stop it.** The corpus labels none, so these are chosen by timing
+  (`scripts/talk-over/ami.ts`) and nobody listened to them: agreement said at length is among
+  them. Read their share as a floor.
+- **Each share is given twice**, as heard and by the corpus's transcript: the difference is the
+  hearing's, the rest the rule's.
+- **It is speech between people, each clip heard alone.** A live reply's own sound in the
+  microphone is not in it.
+
+`node scripts/talk-over.ts --save` keeps the numbers as the new baseline.
+
 The public interface rarely changes: give a function an options object rather than another
 argument, add an option rather than change one, and `set…(value)` rather than a toggle.
 

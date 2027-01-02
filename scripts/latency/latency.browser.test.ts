@@ -3,6 +3,7 @@ import { commands } from "vitest/browser";
 import { remoteEngine, type EngineCall } from "../../src/remote.ts";
 import { TestConversation } from "../../src/testing.ts";
 import type { Agent } from "../../src/types.ts";
+import { fixedAgent } from "./fixed-agent.ts";
 
 declare module "vitest" {
   interface ProvidedContext {
@@ -51,6 +52,9 @@ const ollama: Agent = async function* (line, { signal }) {
   }
 };
 
+/** Ollama's model, or with OLLAMA_MODEL=none an agent that answers at once (fixed-agent.ts). */
+const agent = inject("model") === "none" ? fixedAgent() : ollama;
+
 /** A 16-bit WAV's samples, and how long its sound goes on after the last of the voice, in ms. */
 function trailing(wav: Uint8Array): number {
   const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
@@ -79,7 +83,7 @@ it("times each turn of a fully local voice", async () => {
     const hearings: { ms: number; audioMs: number }[] = [];
     const talk = await TestConversation.start({
       engine,
-      agent: ollama,
+      agent,
       fillers: false,
       onEvent: (e) => {
         if (e.kind === "hearing") hearings.push({ ms: e.ms, audioMs: e.audioMs });
