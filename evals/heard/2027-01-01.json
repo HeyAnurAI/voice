@@ -1,0 +1,25 @@
+{
+  "about": "What scripts/latency/heard.ts printed on one MacBook Air (M4), with BlackHole 2ch and the agent that answers at once. Figures move about 10 ms from run to run; they are a record, not a baseline to hold a change to.",
+  "date": "2027-01-01",
+  "commit": "49029ac",
+  "runs": [
+    {
+      "lines timed": 71,
+      "the library's own figure, median (ms)": 566,
+      "heard from the voice's last speech frame, median (ms)": 708,
+      "… over the library's own, a turn, median (ms)": 99,
+      "heard from the last sample at 3% of the peak, median (ms)": 694,
+      "scripts/latency's own test on the same lines, median (ms)": 636,
+      "… heard later than it, a line, median (ms)": 37
+    },
+    {
+      "lines timed": 71,
+      "the library's own figure, median (ms)": 578,
+      "heard from the voice's last speech frame, median (ms)": 720,
+      "… over the library's own, a turn, median (ms)": 110,
+      "heard from the last sample at 3% of the peak, median (ms)": 695,
+      "scripts/latency's own test on the same lines, median (ms)": 636,
+      "… heard later than it, a line, median (ms)": 50
+    }
+  ]
+}

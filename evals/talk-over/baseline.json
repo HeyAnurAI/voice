@@ -1,0 +1,10 @@
+{
+  "date": "2027-01-02",
+  "commit": "49029ac",
+  "metrics": {
+    "Backchannels that stop a reply": "5/121",
+    "Backchannels that stop a reply, by the corpus's transcript": "2/121",
+    "Interruptions that stop a reply": "74/89",
+    "Interruptions that stop a reply, by the corpus's transcript": "80/89"
+  }
+}

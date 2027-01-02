@@ -7,6 +7,8 @@
  *     npx vitest run --config scripts/latency/vitest.config.ts
  *
  * Writes latency.json (every turn, each stage) beside where it runs, and prints the table.
+ * OLLAMA_MODEL=none answers with a fixed sentence at once instead, with no Ollama: the speech
+ * path alone, to set beside what a recording of the same lines says (heard.ts).
  */
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -46,6 +48,8 @@ export default defineConfig({
       headless: true,
       provider: playwright({
         launchOptions: {
+          // With CI set, the Chrome this machine already has, as the browser tests do.
+          ...(process.env.CI ? { channel: "chrome" } : {}),
           args: [
             "--use-fake-ui-for-media-stream",
             "--use-fake-device-for-media-stream",
