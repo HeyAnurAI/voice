@@ -5,6 +5,11 @@ before 1.0, a minor release may change the interface, and says how here.
 
 ## Unreleased
 
+### Changed
+
+- `@huggingface/tokenizers`, which turns what Moonshine hears into text, goes from 0.2.0 to 0.3.0.
+  Nothing changes in how the library is used.
+
 ## 1.6.0 (2027-01-01)
 
 ### Changed
